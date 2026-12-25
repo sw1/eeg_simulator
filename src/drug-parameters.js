@@ -150,9 +150,16 @@ export const DRUGS = {
       theta: { value: 7.0, src: 'measured' },
       alpha: { value: 8.0, src: 'assumption' },
       // Only the direction is measured: sevoflurane carries more beta power
-      // than propofol (Akeju 2014). The absolute figures are assumptions.
-      beta: { value: -4.0, src: 'assumption' },
-      gamma: { value: -11.0, src: 'assumption' }
+      // than propofol (Akeju 2014). The absolute figures are assumptions, and
+      // they were 4 dB and 3 dB clear of propofol's, which put 20-45 Hz power
+      // high enough that a volatile alone read about 10 index points lighter
+      // than propofol at the same effect-site exposure: 1.9% at age 50 read 58
+      // and 1.5% in a 90-year-old read 59, against the 46.2 Morisson 2026
+      // measured at 1.00 age-adjusted MAC in that age group. Narrowed to 1 dB,
+      // which keeps the measured ordering while leaving the bulk of the
+      // sevoflurane-versus-propofol difference where it is measured, in theta.
+      beta: { value: -7.0, src: 'assumption' },
+      gamma: { value: -13.0, src: 'assumption' }
     },
     alphaFreq: { value: 9.2, src: 'measured' },
     spindle: { value: 0.15, src: 'assumption' },
@@ -177,8 +184,8 @@ export const DRUGS = {
       delta: { value: 10.0, src: 'assumption' },
       theta: { value: 7.0, src: 'measured' },
       alpha: { value: 8.0, src: 'assumption' },
-      beta: { value: -4.0, src: 'assumption' },
-      gamma: { value: -11.0, src: 'assumption' }
+      beta: { value: -7.0, src: 'assumption' },
+      gamma: { value: -13.0, src: 'assumption' }
     },
     alphaFreq: { value: 9.0, src: 'assumption' },
     spindle: { value: 0.15, src: 'assumption' },
@@ -199,8 +206,8 @@ export const DRUGS = {
       delta: { value: 10.0, src: 'assumption' },
       theta: { value: 7.0, src: 'measured' },
       alpha: { value: 8.0, src: 'assumption' },
-      beta: { value: -4.0, src: 'assumption' },
-      gamma: { value: -11.0, src: 'assumption' }
+      beta: { value: -7.0, src: 'assumption' },
+      gamma: { value: -13.0, src: 'assumption' }
     },
     alphaFreq: { value: 9.2, src: 'assumption' },
     spindle: { value: 0.15, src: 'assumption' },
