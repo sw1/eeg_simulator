@@ -4,6 +4,9 @@ import { StateSource, STATES } from './states.js';
 import { Monitor, clockText } from './ui/monitor.js';
 import { Decomposition } from './ui/decompose.js';
 import { CasePanel } from './ui/case-panel.js';
+import { Tabs } from './ui/tabs.js';
+import { PAGES, fillPage } from './ui/guide-pages.js';
+import { createShowExample } from './examples.js';
 
 const SPEEDS = [1, 5, 20];
 const WINDOWS = [2, 5, 10, 20, 60]; // minutes
@@ -194,12 +197,32 @@ $('hold').addEventListener('click', () => {
   $('hold').textContent = waves.toggleKept() ? 'Remove dashed curve' : 'Keep this curve to compare';
 });
 
+for (const [key, headings] of Object.entries(PAGES)) fillPage($(`panel-${key}`), headings);
+const tabs = new Tabs(document.querySelector('.tabs'));
+const showExample = createShowExample(
+  () => tabs.show('simulator'),
+  { sim, waves, casePanel, chooseState, setMode },
+);
+document.addEventListener('click', (e) => {
+  const button = e.target.closest('[data-example]');
+  if (!button || !showExample(button.dataset.example)) return;
+  cursor = sim.n; // an example may have skipped ahead
+  $('tab-simulator').focus(); // the button just clicked is now hidden
+  scrollTo(0, 0);
+});
+
 let last = performance.now();
 let lastSync = 0;
 function frame(now) {
   // after a hidden tab or a stall, carry on instead of catching up
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
+  // on another tab the clock stands still and the canvases have no size. this
+  // is separate from `paused`, so a case paused by hand is still paused on return
+  if (tabs.current !== 'simulator') {
+    requestAnimationFrame(frame);
+    return;
+  }
   if (!paused) {
     sim.advance(dt * speed);
     if (speed === 1) cursor = sim.n;
