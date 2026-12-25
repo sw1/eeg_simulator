@@ -110,9 +110,10 @@ export const INSTRUCTIONS = [
         you check <b>Mark them</b>.</p>
       ${table(['Control', 'What it does'], [
     ['Mark them', 'Labels any pattern found now at the top right of the traces, puts colored ticks along the top of the left spectrogram for as long as it lasts, and points to its peak on the power spectrum.'],
+    ['Row flags', 'With <b>Mark them</b> checked, a colored bar and the pattern\'s name also appear on the wave row it lives in: spindles and steady alpha on Alpha, theta hump on Theta. Fast activity and bursts have no row flag.'],
     ['Pattern switches', 'Choose which patterns to mark: spindles, steady alpha, theta hump, fast activity and bursts.'],
     ['Hovering a label', 'Shows what in the signal set the marker off.'],
-    ['Quiz', 'Replaces each name with <b>What is this?</b> Decide, then click the label to see the name. Uncheck and check <b>Quiz</b> to hide the names again.'],
+    ['Quiz', 'Replaces each name with <b>What is this?</b> Decide, then click the label to see the name. Row flags read <b>Pattern found</b> until you do. Uncheck and check <b>Quiz</b> to hide the names again.'],
   ])}
       <p>The quiz needs <b>Mark them</b> checked too. Markers are measured from the
         signal, so they can be wrong.</p>`,
