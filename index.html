@@ -61,6 +61,10 @@
         <button id="zoom-out" type="button" aria-label="Show a longer time window">+</button>
       </span>
     </div>
+    <p class="note">A white column in the spectrogram is a rejected epoch: a sample
+      past 140 µV, almost always a blink or muscle. The index holds its last value
+      there, the spectral edge line breaks, ARTF% counts it, and pattern markers
+      stay off for that epoch.</p>
     <div id="settings" class="settings" hidden>
       <label>Upper limit <select id="db-hi"></select></label>
       <label>Lower limit <select id="db-lo"></select></label>

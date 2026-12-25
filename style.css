@@ -62,6 +62,10 @@ button[aria-pressed=true] { background: var(--accent); border-color: var(--accen
   background: none; border: 0; color: #c9d0d4; font-size: 14px; border-radius: 4px;
 }
 .device button:hover { background: #2b3236; }
+.device .note {
+  margin: 0; padding: 8px 10px; font-size: 12px; line-height: 1.45; color: #9fb0b8;
+  border-top: 1px solid #2b3236;
+}
 .bar { display: flex; align-items: center; gap: 10px; padding: 0 10px; min-height: 40px; }
 .bar.strip { background: linear-gradient(#2a2d2f, #17191a); min-height: 34px; }
 .bar.strip button { margin-left: auto; min-height: 32px; padding: 2px 8px; }
