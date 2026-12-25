@@ -77,3 +77,23 @@ test('a plug-in source may return only the fields it models', () => {
   assert.equal(sim.params.bands.beta.amp, DEFAULTS.bands.beta.amp);
   assert.equal(sim.params.suppression, 1, 'clamped');
 });
+
+test('switching waves off does not read as burst suppression', () => {
+  const run = (key) => {
+    const sim = new Simulation({ source: new StateSource(key), seed: 3 });
+    for (const band of ['slow', 'delta', 'theta', 'alpha', 'beta']) sim.muted.add(band);
+    sim.advance(600);
+    return sim.epochs.slice(-300);
+  };
+  assert.ok(run('surgical').every((e) => !e.flat && e.sr === 0));
+  // real suppression still shows with the same waves off
+  assert.ok(Math.abs(mean(run('burst').map((e) => e.sr)) - 60) < 15);
+});
+
+test('a source reports how long the chosen state still takes', () => {
+  const source = new StateSource('surgical');
+  assert.equal(source.remaining(50).left, 0);
+  source.select('emergence', 100);
+  assert.deepEqual(source.remaining(130), { left: 210, total: 240 });
+  assert.equal(source.remaining(400).left, 0);
+});

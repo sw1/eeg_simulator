@@ -33,6 +33,7 @@ button, select {
   border: 1px solid #7d9592; border-radius: 6px; padding: 6px 12px; min-height: 38px;
   cursor: pointer;
 }
+button:disabled { opacity: 0.45; cursor: default; }
 button:hover { border-color: var(--accent); }
 button[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: #fff; }
 :focus-visible { outline: 3px solid #e2711d; outline-offset: 2px; }
@@ -88,6 +89,9 @@ button[aria-pressed=true] { background: var(--accent); border-color: var(--accen
 .states { display: flex; flex-wrap: wrap; gap: 8px; }
 .states button { flex: 1 1 auto; font-weight: 600; min-height: 44px; }
 #note { margin: 10px 0 12px; min-height: 2.9em; }
+.progress { display: flex; align-items: center; gap: 12px; min-height: 44px; margin-bottom: 8px; font-size: 15px; }
+.progress progress { flex: 1; height: 10px; accent-color: var(--accent); }
+.progress span { font-variant-numeric: tabular-nums; }
 .transport, .tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .seg { display: inline-flex; }
 .seg button { border-radius: 0; margin-left: -1px; }

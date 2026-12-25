@@ -95,9 +95,14 @@ export class Decomposition {
       c.on.checked = !this.sim.muted.has(key);
       c.row.classList.toggle('off', this.sim.muted.has(key));
     }
-    const byHand = this.sim.muted.size || Object.keys(this.sim.overrides).length;
-    $('by-hand').textContent = byHand
-      ? 'Some waves are set by hand and will not follow the patient state.' : '';
+    let note = '';
+    if (Object.keys(this.sim.overrides).length) {
+      note = 'Some sliders are set by hand and will not follow the patient state. ';
+    }
+    if (this.sim.muted.size) {
+      note += 'With waves switched off, the index and spectral edge describe only what is left.';
+    }
+    $('by-hand').textContent = note;
   }
 
   only(keys) {

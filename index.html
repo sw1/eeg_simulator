@@ -70,6 +70,11 @@
       <div id="states" class="states" role="group" aria-label="State"></div>
       <div id="case-panel" class="case-panel" hidden></div>
       <p id="note"></p>
+      <div class="progress">
+        <progress id="progress" max="1" value="1" aria-label="Progress to the chosen state"></progress>
+        <span id="progress-text"></span>
+        <button id="jump" type="button">Jump to it</button>
+      </div>
       <div class="transport" role="group" aria-label="Time">
         <button id="pause" type="button">Pause</button>
         <span class="seg" id="speeds" role="group" aria-label="Speed"></span>

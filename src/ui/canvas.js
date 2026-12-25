@@ -10,8 +10,10 @@ export function fit(canvas) {
     canvas.height = ph;
   }
   const g = canvas.getContext('2d');
+  // clear in device pixels: at fractional zoom, css pixels miss the last column
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.clearRect(0, 0, pw, ph);
   g.setTransform(dpr, 0, 0, dpr, 0, 0);
-  g.clearRect(0, 0, w, h);
   return { g, w, h };
 }
 
