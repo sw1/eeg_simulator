@@ -2,6 +2,7 @@
 import { BAND_KEYS, resolveParams } from './params.js';
 import { FS, CHANNELS, COMPONENTS, EegGenerator } from './generator.js';
 import { Metrics, EPOCH_S, WINDOW_S } from './metrics.js';
+import { FeatureDetector } from './features.js';
 
 const BLOCK = 25; // params are refreshed every 0.1 s
 const EPOCH_N = Math.round(EPOCH_S * FS);
@@ -15,6 +16,8 @@ export class Simulation {
     this.source = source;
     this.generator = new EegGenerator({ seed });
     this.metrics = new Metrics();
+    this.detector = new FeatureDetector();
+    this.features = []; // patterns measured in the newest epoch
     this.n = 0; // samples made so far
     this.debt = 0;
     this.channels = CHANNELS.map(() => new Float32Array(RING_N));
@@ -71,14 +74,30 @@ export class Simulation {
   #closeEpoch() {
     const flat = this.generator.flatSamples - this.flatSeen;
     this.flatSeen = this.generator.flatSamples;
+    const windows = this.channels.map((_, ch) => this.recent(ch, WINDOW_N));
     const m = this.metrics.push(
-      this.channels.map((_, ch) => this.recent(ch, WINDOW_N)),
+      windows,
       this.muted.size ? Math.min(flat, EPOCH_N) : null,
+    );
+    // the detectors read the same window the monitor just measured, averaged
+    // over the four channels, and the spectrum that came out of it
+    // twenty seconds of one channel, because telling a spindle from a steady
+    // alpha means seeing the gaps between bursts, which are longer than one
+    // analysis window. one channel, not an average: averaging four channels
+    // would cancel the muscle and blinks that a detector has to cope with.
+    const shape = Math.min(20 * FS, this.n);
+    const spec = {
+      df: m.left.df,
+      power: m.left.power.map((v, k) => (v + m.right.power[k]) / 2),
+    };
+    this.features = this.detector.push(
+      spec, this.recent(0, shape), m.flat || m.artifact, this.t,
     );
     const keep = Math.ceil(DSA_HZ / m.left.df) + 1;
     this.epochs.push({
       ...m,
       t: this.t,
+      marks: this.features.map((f) => f.key),
       df: m.left.df,
       left: Float32Array.from(m.left.power.subarray(0, keep)),
       right: Float32Array.from(m.right.power.subarray(0, keep)),

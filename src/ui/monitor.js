@@ -3,6 +3,7 @@
 // spectrogram, asymmetry strip and mirrored right spectrogram.
 import { FS, CHANNELS } from '../generator.js';
 import { EPOCH_S } from '../metrics.js';
+import { FEATURES } from '../features.js';
 import { toDb } from '../spectrum.js';
 import { fit, FONT, PALETTE } from './canvas.js';
 
@@ -39,6 +40,9 @@ export class Monitor {
       windowMin: 10,
       analog: false,
     };
+    // which patterns to mark, and whether to name them straight away
+    this.labels = { on: false, quiz: false, show: new Set(), revealed: new Set() };
+    this.chips = []; // hit boxes for the chips drawn on the sweep
     this.off = [document.createElement('canvas'), document.createElement('canvas')];
     this.drawn = '';
   }
@@ -48,7 +52,9 @@ export class Monitor {
     this.#traces(end);
     const s = this.settings;
     const dpr = window.devicePixelRatio;
+    const l = this.labels;
     const key = [this.sim.epochCount, this.sim.epochs.at(-1)?.t, JSON.stringify(s),
+      l.on, l.quiz, [...l.show].join(','), [...l.revealed].join(','),
       $('dsa').clientWidth, dpr].join('|');
     if (key === this.drawn) return;
     this.drawn = key;
@@ -63,6 +69,23 @@ export class Monitor {
     const cols = Math.round((this.settings.windowMin * 60) / EPOCH_S);
     const epochs = this.sim.epochs.slice(-cols);
     return { cols, epochs, first: cols - epochs.length };
+  }
+
+  #lane(g, { cols, epochs, first }, top, plotW) {
+    const show = this.labels.on ? this.labels.show : new Set();
+    if (!show.size) return;
+    const wide = Math.max(1, plotW / cols);
+    const lanes = FEATURES.filter((f) => show.has(f.key));
+    // a dark bed under the lanes, so a tick reads against a hot spectrogram
+    g.fillStyle = '#000000cc';
+    g.fillRect(PAD_L, top, plotW, lanes.length * 5 + 1);
+    lanes.forEach((f, row) => {
+      g.fillStyle = f.color;
+      epochs.forEach((e, i) => {
+        if (!e.marks?.includes(f.key)) return;
+        g.fillRect(PAD_L + ((first + i) / cols) * plotW, top + 1 + row * 5, wide, 4);
+      });
+    });
   }
 
   #numbers() {
@@ -125,9 +148,55 @@ export class Monitor {
       g.fillStyle = '#c9d0d4';
       g.fillText(name, 6, mid + 4);
     });
+    this.#chips(g, w);
     $('chart-speed').textContent = `${speed} mm/sec`;
     $('sensitivity').textContent = `${uvPerMm} µV/mm`;
     this.sweepSeconds = perSweep / FS;
+  }
+
+  /** which patterns are marked right now, in the order FEATURES lists them */
+  marked() {
+    const { on, show } = this.labels;
+    if (!on) return [];
+    const active = new Map(this.sim.features.map((f) => [f.key, f]));
+    return FEATURES.filter((f) => show.has(f.key) && active.has(f.key))
+      .map((f) => ({ ...f, ...active.get(f.key) }));
+  }
+
+  /** one small chip per marked pattern, top right of the sweep */
+  #chips(g, w) {
+    this.chips = [];
+    const marked = this.marked();
+    if (!marked.length) return;
+    g.font = `13px ${FONT}`;
+    g.textAlign = 'left';
+    let y = 6;
+    for (const f of marked) {
+      const hidden = this.labels.quiz && !this.labels.revealed.has(f.key);
+      const text = hidden ? 'What is this?' : f.label;
+      const width = g.measureText(text).width + 26;
+      const x = w - width - 8;
+      g.fillStyle = '#0b1420d9';
+      g.strokeStyle = f.color;
+      g.lineWidth = 1.4;
+      g.beginPath();
+      g.roundRect(x, y, width, 22, 5);
+      g.fill();
+      g.stroke();
+      g.fillStyle = f.color;
+      g.beginPath();
+      g.arc(x + 11, y + 11, 4, 0, 2 * Math.PI);
+      g.fill();
+      g.fillStyle = hidden ? '#c9d0d4' : '#e8ecee';
+      g.fillText(text, x + 20, y + 15);
+      this.chips.push({ key: f.key, x, y, w: width, h: 22, hidden, feature: f });
+      y += 26;
+    }
+  }
+
+  /** the chip under a point on the sweep canvas, if any */
+  chipAt(px, py) {
+    return this.chips.find((c) => px >= c.x && px <= c.x + c.w && py >= c.y && py <= c.y + c.h);
   }
 
   #trends({ cols, epochs, first }) {
@@ -253,6 +322,9 @@ export class Monitor {
       g.fillRect(PAD_L, top, plotW, sideH);
       g.imageSmoothingEnabled = false;
       g.drawImage(off, PAD_L, top, plotW, sideH);
+      // a lane of ticks along the quiet top of the spectrogram, so you can see
+      // when a pattern started rather than only that it is there now
+      if (s === 0) this.#lane(g, { cols, epochs, first }, top, plotW);
 
       const y = (hz) => (s === 0 ? top + sideH * (1 - hz / hzMax) : top + (sideH * hz) / hzMax);
       g.strokeStyle = '#fff';
