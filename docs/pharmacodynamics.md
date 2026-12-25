@@ -1,0 +1,455 @@
+# Drugs, age and events: parameters and sources
+
+What `src/pharmacodynamics.js` does, where each number came from, and where it
+is made up. For teaching only, not for clinical use.
+
+## How to read the provenance tags
+
+Every parameter in `src/drug-parameters.js` carries a `src` tag:
+
+| tag | meaning |
+| --- | --- |
+| `measured` | reported in one of the papers below |
+| `opinion` | expert opinion: Steve's teaching guide, a review, or a standard clinical reference value |
+| `assumption` | a modelling choice, not measured, chosen to reproduce a described qualitative pattern |
+
+Counting the tags: of the 54 parameters that set a band's response to a drug, 16
+are `measured`, 2 are `opinion` and 36 are `assumption`. Over the whole file,
+including kinetics, age and events, it is 23 measured, 6 opinion and 85
+assumption. The caricature is mostly assumption held in place by a few measured
+anchors. That ratio is the honest summary of this module.
+
+## The one thing to know before trusting any of it
+
+**The papers report power in dB relative to their own baseline, never in
+absolute µV.** So nothing here fixes the absolute amplitude of the simulated
+EEG. What is sourced is each drug's signature *relative to the awake baseline
+and to the other drugs*. `AWAKE_BASELINE` is a single tunable scale: move it
+and every trace moves together without any drug's signature changing. It is set
+to the AWAKE preset in `src/states.js`, so the drug model and the preset states
+start from the same picture.
+
+That the two agree is reassuring rather than circular. The preset's
+surgical-depth values, hand-set for teaching before this module existed, imply
++13.4 dB of slow power and +8.5 dB of alpha over its awake values. The figures
+used here, taken from Akeju 2014, are +13 dB and +8 dB.
+
+## What the model does
+
+`createPharmacodynamics({ patient, doses, events }).at(t)` returns the params
+object defined in `src/params.js`: per-band amplitude, centre frequency and
+bandwidth, plus `background`, `spindle`, `suppression`, `emg` and `blink`.
+
+1. Each drug gets a one-compartment effect-site model. `ce = 1` means *the
+   exposure the source paper studied*, so the tabulated dB values apply as
+   written at `ce = 1`.
+2. `ce` becomes an effect `e` through a Hill function normalised so `e(1) = 1`,
+   saturating at 2.
+3. The GABAergic hypnotics (propofol and the volatiles) are summed in `ce`,
+   which is MAC additivity, and share one blended band profile.
+4. Ketamine, dexmedetomidine, opioid and nitrous oxide each add their own
+   profile in dB of power, with one measured exception: ketamine *attenuates*
+   the GABAergic slow / theta / alpha pattern rather than adding to it.
+5. Events add a decaying noxious stimulus that raises beta and gamma, costs
+   alpha, raises EMG and brings bursts back. Opioid blunts it.
+6. Age scales amplitude down, costs alpha more than slow, lowers the alpha peak
+   frequency, lowers the burst-suppression threshold and raises the
+   age-adjusted MAC of a dialled volatile percentage.
+
+## Parameter table
+
+Band values are dB of power change against the awake baseline at `ce = 1`.
+Positive is more power.
+
+### Propofol
+
+| parameter | value | src |
+| --- | --- | --- |
+| slow | +13.0 dB | measured |
+| delta | +10.0 dB | assumption |
+| theta | +2.0 dB | assumption |
+| alpha | +8.0 dB | assumption |
+| beta | −8.0 dB | assumption |
+| gamma | −14.0 dB | assumption |
+| alpha peak | 10.3 Hz | measured |
+| reference bolus | 2 mg/kg | assumption |
+| reference infusion | 100 µg/kg/min | assumption |
+| effect-site half-life | 12 min | assumption |
+| t½ke0 | 1.7 min | assumption |
+| burst suppression | yes | measured |
+
+Akeju 2014 Anesthesiology (propofol vs dexmedetomidine, n = 8 propofol,
+abstract read) gives the alpha peak at ~11 Hz with power 1.1 ± 4.5 dB, and slow
+power of 13.2 ± 2.4 dB in propofol general anesthesia against −2.5 ± 3.5 dB in
+propofol sedation. Akeju 2014 Anesthesiology (sevoflurane vs propofol, n = 30,
+full text read) gives the maintenance alpha peak at 10.3 ± 1.1 Hz with power
+2.1 ± 4.3 dB and coherence 0.71 ± 0.1. The alpha *amplitude* figure above is an
+assumption: the two papers' dB figures are against different baselines and
+cannot be transferred.
+
+### Sevoflurane (and isoflurane, desflurane)
+
+| parameter | value | src |
+| --- | --- | --- |
+| slow | +13.0 dB | measured |
+| delta | +10.0 dB | assumption |
+| theta | +7.0 dB | measured |
+| alpha | +8.0 dB | assumption |
+| beta | −4.0 dB | assumption (direction measured) |
+| gamma | −11.0 dB | assumption |
+| alpha peak | 9.2 Hz | measured |
+| MAC at age 40 | 2.05 % (iso 1.17, des 6.6) | opinion |
+| wash-in half-life | 2.0 min | assumption |
+| t½ke0 | 1.91 min | **measured** |
+| burst suppression | yes | measured |
+
+Akeju 2014 Anesthesiology, n = 30 each, full text read: sevoflurane alpha peak
+9.2 ± 0.84 Hz at 4.3 ± 3.5 dB against propofol's 10.3 ± 1.1 Hz at 2.1 ± 4.3 dB;
+higher theta (4–8 Hz) and beta (12–25 Hz) power than propofol at similar slow
+and alpha power; a theta coherence peak at 4.9 ± 0.6 Hz that propofol does not
+show. That last point is the one Steve's guide makes about 1.0 MAC filling in
+the gap between the bands.
+
+Olofsen 2002 Anesthesiology, n = 36, abstract read: sevoflurane t½ke0
+1.91 ± 0.26 min from the 95% spectral edge, with C50 1.48 ± 0.12% and E_MIN
+10.8 ± 0.6 Hz.
+
+Isoflurane and desflurane are treated as sevoflurane with different wash-in
+speeds. Akeju 2016 Clin Neurophysiol (GABAA, n = 10 and 9, abstract read) found
+both produce large slow oscillations with coherent frontal alpha and theta, so
+grouping them is justified; the small numeric differences between the three are
+not.
+
+### Ketamine
+
+| parameter | value | src |
+| --- | --- | --- |
+| slow | +3.9 dB | measured |
+| delta | +3.9 dB | measured |
+| theta | +5.4 dB | measured |
+| alpha | −5.0 dB | measured |
+| beta | −5.7 dB | measured |
+| gamma | +1.8 dB | measured |
+| attenuation of the GABAergic pattern | ×0.45 at full effect | assumption (direction measured) |
+| relief of burst suppression | ×0.5 at full effect | assumption |
+| reference bolus | 1.5 mg/kg | measured (the range studied) |
+| burst suppression | never | measured |
+
+Akeju 2016 Clin Neurophysiol, n = 12, full text read. Peak median power
+difference against the awake baseline during the "beta/gamma stable" pattern
+that follows an induction dose: slow-delta +3.9 dB [3.0, 4.9] at 3.9 Hz, theta
++5.4 dB [4.4, 6.4] at 4.4 Hz, beta −5.7 dB [−6.5, −4.7] at 18.1 Hz, gamma
++1.8 dB [0.7, 2.8] at 39.5 Hz, with power reduced across 9.2–26.9 Hz, meaning no
+alpha peak.
+
+Two caveats worth teaching from:
+
+- Ketamine's gamma is only **+1.8 dB above awake**. The striking thing on a
+  spectrogram is not that ketamine's gamma is high in absolute terms but that it
+  is high *compared with propofol or a volatile*, where gamma is far down. The
+  model reproduces that ordering, and the tests assert it that way.
+- The transient **gamma burst** pattern immediately after the bolus is larger
+  (slow-delta +6.9 dB, gamma +7.5 dB) and alternates on a roughly 1 Hz cycle.
+  This module does not reproduce it as a separate state. That is a real gap.
+
+### Dexmedetomidine
+
+| parameter | value | src |
+| --- | --- | --- |
+| slow | +8.0 dB | measured |
+| delta | +7.0 dB | assumption |
+| theta | +1.0 dB | assumption |
+| alpha (spindle) | +6.0 dB | assumption, see below |
+| beta | −8.0 dB | assumption |
+| gamma | −12.0 dB | assumption |
+| spindle peak | 13.0 Hz | measured |
+| spindle fraction | 0.85 | measured |
+| reference load / infusion | 1 µg/kg over 10 min / 0.7 µg/kg/h | measured (the regimen studied) |
+| effect-site half-life | 100 min | assumption |
+| burst suppression | never | measured |
+
+Akeju 2014 Anesthesiology, n = 9 dexmedetomidine against n = 8 propofol, aged
+18–36, abstract read: spindles with maximum power and coherence at about 13 Hz
+(power −10.8 ± 3.6 dB, coherence 0.8 ± 0.08), against propofol's frontal alpha
+at about 11 Hz (power 1.1 ± 4.5 dB). Slow power under dexmedetomidine was
+−0.4 ± 3.1 dB against 13.2 ± 2.4 dB in propofol general anesthesia. That gap is
+the quantitative form of the clinical point: the index reads low, but this is
+not propofol-deep. Akeju 2018 Clin Neurophysiol (10 volunteers, abstract only,
+the paper already in Steve's guide) reports that dexmedetomidine promotes stage
+N3, which is why the pattern is treated as sleep-like.
+
+**A tension worth knowing about.** Taken literally, those two figures put the
+dexmedetomidine spindle about 12 dB below propofol's alpha in power. Carried
+into this model, where propofol's alpha is +8 dB over awake, that would put the
+spindle *below* the awake alpha, leaving no visible hump at all, which
+contradicts every dexmedetomidine spectrogram including the ones in `eeg.docx`.
+The two figures are not strictly comparable: different bands, and their
+dexmedetomidine subjects were sedated rather than at a general-anesthetic depth.
+This model follows the spectrograms, with a clear hump distinctly smaller than
+propofol's alpha. So the spindle amplitude is tagged `assumption`, not
+`measured`; only its frequency is measured.
+
+Note on the kinetics: with a 100 min effect-site half-life, an infusion without
+a loading dose takes a long time to produce visible spindles. That is roughly
+true clinically and it is why the source study loaded first, but it means a
+resident who types an infusion alone will see very little for a long while.
+
+### Opioids
+
+| parameter | value (fentanyl) | src |
+| --- | --- | --- |
+| slow | +8.0 dB | opinion |
+| delta | +9.0 dB | measured |
+| theta | +2.0 dB | assumption |
+| alpha | −2.0 dB | assumption |
+| beta | −6.0 dB | measured |
+| gamma | −6.0 dB | assumption |
+| reference bolus | 30 µg/kg | measured (the range studied) |
+| stimulus blunting | exp(−1.6 × effect) | assumption |
+| burst suppression | never | measured |
+
+Sebel 1981 Anesthesiology, n = 39 cardiac surgical patients, abstract read:
+fentanyl 30–70 µg/kg produces "high-voltage slow delta waves", consistently, with
+no awareness and no mention of burst suppression; nitrous oxide did not change
+the EEG response to fentanyl. Stephan 1989 Anaesthesist (n = 20, abstract only,
+in German) reports the same direction for high-dose sufentanil: fewer fast
+waves, more delta.
+
+Because `ce = 1` means 30 µg/kg, an ordinary intraoperative 1–3 µg/kg dose moves
+the bands very little. That is intended and the tests assert it. The main
+modelled action of an opioid at clinical doses is antinociception, not a band
+signature. Olofsen 2002 supports that reading: remifentanil at 8 ng/ml raised the
+sevoflurane C50 for spectral edge by 80% but did not change the C50 derived from
+BIS.
+
+### Nitrous oxide
+
+Treated as near-silent on the frontal bands, with no alpha and no burst
+suppression. Hight 2020 Can J Anaesth (review, abstract read) states that
+nitrous oxide, like ketamine, is not associated with the alpha-spindle plus
+slow-wave pattern; Sebel 1981 found it did not change the fentanyl EEG. All band
+values are assumptions.
+
+## Patient variables
+
+| parameter | value | src |
+| --- | --- | --- |
+| amplitude | ×10^(−0.0076 per year) from age 28 | measured |
+| extra alpha loss | ×10^(−0.0039 per year) | assumption |
+| alpha peak frequency | −0.019 Hz per year | assumption (direction measured) |
+| suppression threshold | 1.35 at age 50, −0.0085 per year | assumption (direction measured) |
+| age-adjusted MAC | ×10^(−0.00269 per year) from age 40 | assumption (direction measured) |
+
+The reference age is 50, matching the middle-aged adult the `src/states.js`
+presets were hand-set for, so a 50-year-old gets no age correction. With the age
+term the suppression threshold lands near 1.0 age-adjusted MAC at 90 years,
+which is where Schwerin 2024 found the elderly suppressing, and above 1.5 in a
+young adult.
+
+Purdon 2015 BJA, n = 155 aged 18–90, **abstract only** (PubMed Central returns no
+full text for it): power fell across all bands with age under both propofol and
+sevoflurane, and 70–90 year olds showed oscillations "~2- to 3-fold smaller in
+amplitude" than 18–38 year olds; alpha power fell more than slow power, alpha
+coherence and peak frequency were lower, and older patients were more likely to
+experience burst suppression. The 2.5-fold endpoint is measured. The linear-in-log
+form between the two age groups, and every rate per year above, are assumptions
+fitted to those two endpoints.
+
+Schwerin 2024 Anesth Analg, n = 38,628, abstract only: the probability of any
+burst suppression rose linearly with age, by 1.9–9.8% per year; age was the
+single best predictor (AUROC 0.646 [0.638–0.654]); the volatile concentration
+sufficient to produce it fell with age (sevoflurane rho = −0.71) while staying
+near 1.0 age-adjusted MAC. The direction and the linearity are measured. The
+coefficient here is not, because what that paper reports is a change in the
+probability of an event, not a suppression ratio against dose.
+
+Nickalls and Mapleson 2003 BJA, abstract only: age-related iso-MAC charts for
+isoflurane, sevoflurane and desflurane over ages 5–95, built on Mapleson's 1996
+meta-analysis; their worked example is 1% isoflurane at 5 years against 0.25% at
+95 years for the same total MAC. The exponential form used here, about −6.7% per
+decade from an age-40 reference, is the one used clinically, but its coefficient
+was not checked against the paper, so it is tagged as an assumption. The MAC-40
+values (sevoflurane 2.05%, isoflurane 1.17%, desflurane 6.6%) are taken as given.
+
+**Known over-extension:** the amplitude factor is applied to the awake trace as
+well, although Purdon measured it only under anesthesia. Awake EEG power does
+fall with age, but not necessarily by the same factor, so the awake end of an
+elderly case is the least defensible part of the model.
+
+Weight is accepted and stored but does not affect the EEG: all doses are already
+per kilogram. Sex, ASA and comorbidity are not modelled.
+
+## Events
+
+| event | stimulus | decay | EMG | src |
+| --- | --- | --- | --- | --- |
+| induction | 0 | — | 0 | marker only |
+| laryngoscopy | 1.0 | 45 s | 0.3 | opinion |
+| intubation | 1.0 | 60 s | 0.3 | opinion |
+| incision | 0.9 | 120 s | 0.2 | opinion |
+| retraction | 0.7 | 180 s | 0.15 | assumption |
+| closure | 0.2 | 240 s | 0.05 | assumption |
+| extubation | 0.8 | 60 s | 0.5 | opinion |
+| emergence | 0 | — | 0 | marker only |
+
+Emergence is not an event in the model's sense. It is what happens when the
+drugs are turned off, which is the correct way round and lets a resident see
+that turning the vaporiser down is what produces it.
+
+There is no trial giving band amplitudes before and after skin incision at a
+fixed anesthetic depth, so every number in this table is opinion or assumption.
+The one quantitative anchor is Ebensperger 2025 BJA (n = 14,770, abstract only):
+episodes of RE−SE ≥ 10, the Entropy module's arousal marker, became both more
+frequent and longer with increasing age. Arousal is real, measurable and
+age-related; its size in µV is not sourced here.
+
+## Combined drugs: read this before trusting the 90-year-old case
+
+This is the thinnest part of the model, and it is exactly the part the case that
+motivated it depends on.
+
+- **Measured.** Akeju 2016 Clin Neurophysiol (GABAA): adding ketamine to
+  isoflurane (n = 10) or desflurane (n = 9), retrospective, abstract read.
+  Ketamine produced beta/gamma (13–40 Hz) oscillations and "significantly
+  reduced" the volatile's slow, theta and alpha power. The *direction* of the
+  interaction is measured. Its *size* is not, so the ×0.45 attenuation at full
+  ketamine effect is an assumption.
+- **Assumed.** Everything else about co-administration. Band effects from
+  different mechanisms are summed in log power, which is a modelling convenience
+  with no evidence behind it. In particular there is nothing published that this
+  module draws on for dexmedetomidine combined with a volatile, for ketamine
+  combined with dexmedetomidine, or for all three together, which is the test
+  case. The simulated picture there is a plausible composition of three
+  separately measured signatures, not a reproduction of any recording.
+- **Also assumed.** That ketamine relieves burst suppression, and that a noxious
+  stimulus does. Both are mechanistically reasonable and clinically familiar;
+  neither is quantified here.
+
+Teach the combined case as "here is what the three signatures would look like if
+they simply added, and here is the one place we know they do not".
+
+## What the signal chain adds, and what it hides
+
+`test/pharmacodynamics-integration.test.js` drives the real generator, windows
+and PSD with this model and asserts only on measured quantities from
+`sim.epochs`: the measured spectra, the measured index and the measured
+suppression ratio. So it checks that each signature survives being turned into a
+signal and measured back, which the parameter-level tests cannot. Three things
+came out of writing it that are worth knowing before reading any number off the
+simulated monitor, and all three have clinical counterparts.
+
+1. **An awake blink swamps measured delta.** The awake 0.5-4 Hz power is
+   dominated by blink transients, and the artifact flag only catches the large
+   ones, so the floor moves with how many blinks fall in the window. Comparing
+   "measured delta under opioid" against "measured delta awake" gives a ratio
+   near 1 even when the delta band amplitude has quadrupled. The tests compare
+   against ketamine instead, which is also unconscious and does not blink.
+2. **Below about 4 Hz the 1/f background contributes more than the slow band.**
+   Two cases can differ in measured 0.5-4 Hz power mainly because they differ in
+   background, not in slow waves. Comparisons of slow power are therefore made
+   within one spectrum, not between cases.
+3. **A 90-year-old does not make measurable gamma.** Ketamine's measured gamma
+   gain is +1.8 dB at a full induction dose. At an adjunct dose on top of a
+   volatile, in a patient whose whole trace is a third of the amplitude, it
+   disappears under the 30-45 Hz noise floor. The gamma signature residents are
+   taught comes from an induction dose in a younger patient. What is still
+   measurable in the elderly combined case is the fall in alpha and in
+   suppression, so those are what the test asserts.
+
+The last one is also the honest answer to "will the index be fooled the way it is
+in life": yes for ketamine at induction doses, and yes for dexmedetomidine, both
+of which the integration tests check directly on the measured index. For small
+adjunct doses in an old patient, the index moves less than the textbook picture
+suggests, because there is less signal to move.
+
+## Other known limitations
+
+- One effect compartment per drug, fed by a single exponential. There is no
+  context-sensitive accumulation: an hour of propofol washes out as fast as five
+  minutes of it.
+- No phase-amplitude coupling. Purdon 2013 PNAS (n = 10 volunteers, abstract
+  read) showed that the relationship between the slow-wave phase and the alpha
+  amplitude *reverses* between deep unconsciousness and the transitions in and
+  out of it, and that the transitional pattern predicted recovery of
+  consciousness. That is a real emergence signature this module does not produce.
+- No gamma burst state for ketamine, as above.
+- No hypothermia, hypotension, hypoglycaemia, cerebral ischaemia or seizure,
+  all of which change the intraoperative EEG and some of which cause burst
+  suppression (Steve's guide lists hypothermia and low cerebral blood flow).
+- No index. Deliberately: the simulator measures its own index from the
+  generated signal, so that ketamine reading high and dexmedetomidine reading low
+  emerge from the bands rather than being asserted.
+
+## References
+
+All looked up through PubMed. "Full text read" means the PubMed Central full
+text; "abstract read" means only the abstract was available or read.
+
+1. Purdon PL et al. Electroencephalogram signatures of loss and recovery of
+   consciousness from propofol. *Proc Natl Acad Sci U S A* 2013;110:E1142-51.
+   n = 10 volunteers, high-density EEG, gradual induction and emergence.
+   Abstract read. [10.1073/pnas.1221180110](https://doi.org/10.1073/pnas.1221180110)
+2. Akeju O et al. A comparison of propofol- and dexmedetomidine-induced
+   electroencephalogram dynamics using spectral and coherence analysis.
+   *Anesthesiology* 2014;121:978-89. n = 9 dexmedetomidine, n = 8 propofol,
+   healthy volunteers aged 18-36. Abstract read.
+   [10.1097/ALN.0000000000000419](https://doi.org/10.1097/ALN.0000000000000419)
+3. Akeju O et al. Effects of sevoflurane and propofol on frontal
+   electroencephalogram power and coherence. *Anesthesiology* 2014;121:990-8.
+   n = 30 each, age- and sex-matched, routine surgery. Full text read.
+   [10.1097/ALN.0000000000000436](https://doi.org/10.1097/ALN.0000000000000436)
+4. Purdon PL et al. The Ageing Brain: age-dependent changes in the
+   electroencephalogram during propofol and sevoflurane general anaesthesia.
+   *Br J Anaesth* 2015;115(Suppl 1):i46-57. n = 155 aged 18-90 (60 propofol,
+   95 sevoflurane). Abstract only; PubMed Central serves no full text.
+   [10.1093/bja/aev213](https://doi.org/10.1093/bja/aev213)
+5. Akeju O et al. Electroencephalogram signatures of ketamine
+   anesthesia-induced unconsciousness. *Clin Neurophysiol* 2016;127:2414-22.
+   n = 12, retrospective. Full text read.
+   [10.1016/j.clinph.2016.03.005](https://doi.org/10.1016/j.clinph.2016.03.005)
+6. Akeju O et al. GABAA circuit mechanisms are associated with ether
+   anesthesia-induced unconsciousness. *Clin Neurophysiol* 2016;127:2472-81.
+   Isoflurane vs isoflurane/ketamine (n = 10 each) and desflurane vs
+   desflurane/ketamine (n = 9 each), retrospective. Abstract read.
+   [10.1016/j.clinph.2016.02.012](https://doi.org/10.1016/j.clinph.2016.02.012)
+7. Schwerin S et al. Impact of age on the occurrence of processed
+   electroencephalographic burst suppression. *Anesth Analg* 2024;139:1027-37.
+   n = 38,628 adults, single centre, retrospective. Abstract read.
+   [10.1213/ANE.0000000000007143](https://doi.org/10.1213/ANE.0000000000007143)
+8. Ebensperger M et al. Impact of age on the reliability of GE Entropy module
+   indices for guidance of maintenance of anaesthesia in adult patients.
+   *Br J Anaesth* 2025;134:1077-87. n = 14,770 adults aged 18-90,
+   retrospective. Abstract read.
+   [10.1016/j.bja.2024.11.050](https://doi.org/10.1016/j.bja.2024.11.050)
+9. Olofsen E, Sleigh JW, Dahan A. The influence of remifentanil on the dynamic
+   relationship between sevoflurane and surrogate anesthetic effect measures
+   derived from the EEG. *Anesthesiology* 2002;96:555-64. n = 36, four
+   remifentanil target concentrations, NONMEM population model. Abstract read.
+   [10.1097/00000542-200203000-00009](https://doi.org/10.1097/00000542-200203000-00009)
+10. Sebel PS et al. Effects of high-dose fentanyl anesthesia on the
+    electroencephalogram. *Anesthesiology* 1981;55:203-11. n = 39 cardiac
+    surgical patients, fentanyl 30-70 µg/kg. Abstract read.
+    [10.1097/00000542-198109000-00004](https://doi.org/10.1097/00000542-198109000-00004)
+11. Stephan H et al. The effect of sufentanil in high doses on hemodynamics and
+    electroencephalography activity in coronary patients. *Anaesthesist*
+    1989;38:510-8. n = 20, two dose groups. German; English abstract only.
+    PMID 2531557.
+12. Nickalls RWD, Mapleson WW. Age-related iso-MAC charts for isoflurane,
+    sevoflurane and desflurane in man. *Br J Anaesth* 2003;91:170-4. Charts
+    derived from Mapleson's 1996 meta-analysis. Abstract read.
+    [10.1093/bja/aeg132](https://doi.org/10.1093/bja/aeg132)
+13. Hight DF, Kaiser HA, Sleigh JW, Avidan MS. An updated introduction to
+    electroencephalogram-based brain monitoring during intended general
+    anesthesia. *Can J Anaesth* 2020;67:1858-78. Review, not primary data.
+    Abstract read.
+    [10.1007/s12630-020-01820-3](https://doi.org/10.1007/s12630-020-01820-3)
+14. Akeju O et al. Dexmedetomidine promotes biomimetic non-rapid eye movement
+    stage 3 sleep in humans: a pilot study. *Clin Neurophysiol*
+    2018;129:69-78. 10 volunteers. Cited from Steve's guide; abstract only.
+    [10.1016/j.clinph.2017.10.005](https://doi.org/10.1016/j.clinph.2017.10.005)
+
+Reference metadata retrieved from PubMed.
+
+Not cited as evidence, but used for the qualitative patterns the model is shaped
+to reproduce: Steve's own anesthesia guide (`eeg.docx`), whose band table, drug
+signatures, age note and spectrogram descriptions this module follows.

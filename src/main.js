@@ -3,6 +3,7 @@ import { Simulation } from './simulation.js';
 import { StateSource, STATES } from './states.js';
 import { Monitor, clockText } from './ui/monitor.js';
 import { Decomposition } from './ui/decompose.js';
+import { CasePanel } from './ui/case-panel.js';
 
 const SPEEDS = [1, 5, 20];
 const WINDOWS = [2, 5, 10, 20, 60]; // minutes
@@ -68,6 +69,44 @@ for (const s of STATES) {
   $('states').append(b);
 }
 showState();
+
+// drugs, age and events, as an alternative to the preset states. the panel
+// hands back a rebuilt source whenever an order changes; while the preset
+// states are driving, the rebuilt source is kept but not installed.
+let caseMode = false;
+let caseNote = '';
+const casePanel = new CasePanel(
+  $('case-panel'),
+  () => sim.t,
+  (next) => { if (caseMode) sim.setSource(next); },
+  (text) => {
+    caseNote = text;
+    if (caseMode) $('note').textContent = text;
+  },
+);
+
+function setMode(wantCase) {
+  caseMode = wantCase;
+  // the progress bar and Jump button describe the preset state machine, which
+  // is idle while a case is running
+  document.querySelector('.progress').hidden = wantCase;
+  $('states').hidden = wantCase;
+  $('case-panel').hidden = !wantCase;
+  press($('modes'), $(wantCase ? 'mode-case' : 'mode-states'));
+  if (wantCase) {
+    sim.setSource(casePanel.source);
+    $('note').textContent = caseNote;
+  } else {
+    // pick the preset back up from where the case left the EEG, so the
+    // switch does not jump
+    source.select(source.state.key, sim.t);
+    sim.setSource(source);
+    showState();
+    showProgress();
+  }
+}
+$('mode-states').addEventListener('click', () => setMode(false));
+$('mode-case').addEventListener('click', () => setMode(true));
 
 for (const s of SPEEDS) {
   const b = document.createElement('button');
@@ -169,8 +208,9 @@ function frame(now) {
     }
   }
   if (now - lastSync > 200) {
+    if (caseMode) casePanel.refresh();
     waves.sync();
-    showProgress();
+    if (!caseMode) showProgress();
     $('clock').textContent = clockText(sim.t);
     lastSync = now;
   }

@@ -1,0 +1,258 @@
+// the case panel: patient age, drugs given at a time, and surgical events.
+//
+// owns a mutable case spec and rebuilds the pharmacodynamic source whenever it
+// changes. createPharmacodynamics is pure and cheap, so rebuilding is simpler
+// than mutating a live source, and it keeps at(t) a function of the orders
+// given rather than of the order the buttons were pressed in.
+import { createPharmacodynamics, DRUGS } from '../pharmacodynamics.js';
+
+const IV = [
+  { key: 'propofol', bolus: 2, unit: 'mg/kg', rate: 100, rateUnit: 'µg/kg/min' },
+  { key: 'ketamine', bolus: 0.5, unit: 'mg/kg', rate: 20, rateUnit: 'µg/kg/min' },
+  { key: 'dexmedetomidine', bolus: 0.5, unit: 'µg/kg', rate: 0.5, rateUnit: 'µg/kg/h' },
+  { key: 'fentanyl', bolus: 2, unit: 'µg/kg', rate: 1, rateUnit: 'µg/kg/min' },
+];
+
+const VOLATILES = [
+  { key: 'sevoflurane', steps: [0, 0.6, 1.0, 1.4, 1.8, 2.2, 2.6, 3.0] },
+  { key: 'isoflurane', steps: [0, 0.4, 0.6, 0.8, 1.0, 1.2, 1.5] },
+  { key: 'desflurane', steps: [0, 2, 3, 4, 5, 6, 7, 8] },
+  { key: 'nitrousOxide', steps: [0, 50, 60, 70] },
+];
+
+const EVENT_BUTTONS = [
+  ['laryngoscopy', 'Laryngoscopy'],
+  ['intubation', 'Intubation'],
+  ['incision', 'Incision'],
+  ['retraction', 'Retraction'],
+  ['closure', 'Closure'],
+  ['extubation', 'Extubation'],
+];
+
+const el = (tag, props = {}, children = []) => {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+};
+
+const mmss = (t) => {
+  const s = Math.max(0, Math.round(t));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+};
+
+export class CasePanel {
+  /**
+   * @param {HTMLElement} root     where to build the controls
+   * @param {() => number} now     the simulated clock, in seconds
+   * @param {(source) => void} onChange  hand the rebuilt source to the sim
+   */
+  constructor(root, now, onChange, onNote = () => {}) {
+    this.now = now;
+    this.onChange = onChange;
+    this.onNote = onNote;
+    this.ageYears = 50;
+    this.weightKg = 70;
+    this.doses = [];
+    this.events = [];
+    this.log = [];
+    this.running = new Map(); // drug -> the open infusion or vaporiser segment
+    this.#build(root);
+    this.rebuild();
+  }
+
+  /** the source the simulation should be reading */
+  get source() {
+    return createPharmacodynamics({
+      patient: { ageYears: this.ageYears, weightKg: this.weightKg },
+      doses: this.doses,
+      events: this.events,
+    });
+  }
+
+  rebuild() {
+    this.current = this.source;
+    this.onChange(this.current);
+    this.#showAge();
+    this.#showLog();
+    this.refresh();
+  }
+
+  /** the note depends on the clock, not only on the orders, so main.js calls
+   *  this as time passes; wash-in and washout change what is worth saying */
+  refresh() {
+    this.onNote(this.#teachingNote(this.current));
+  }
+
+  /** one line about what is on board now, read back from the model itself */
+  #teachingNote(source) {
+    if (this.doses.length === 0) {
+      return 'Nothing is on board yet, so this is an awake trace. Give a drug, set '
+        + 'the vaporiser, move the age, and watch the spectrogram. Turning the '
+        + 'vaporiser off is what produces emergence.';
+    }
+    const p = source.at(this.now());
+    const onBoard = Object.entries(p.detail.ce)
+      .filter(([, ce]) => ce > 0.05)
+      .map(([label]) => label);
+    const idle = this.running.size > 0 ? 'Wash-in under way.' : 'Washing out.';
+    const parts = [onBoard.length ? `On board: ${onBoard.join(', ')}.` : idle];
+    if (p.suppression > 0.05) {
+      parts.push(`Suppressed about ${Math.round(100 * p.suppression)}% of the time, `
+        + 'which is deeper than surgery needs unless that is the goal.');
+    } else if (p.spindle > 0.5) {
+      parts.push('Spindles, not a propofol alpha: the index reads low here.');
+    } else if (p.detail.sedation > 0.8) {
+      parts.push('Read the spectrogram, not the index.');
+    }
+    return parts.join(' ');
+  }
+
+  /** age-adjusted MAC of a dialled percentage, for the readout */
+  #mac(drug, percent) {
+    const k = DRUGS[drug].kinetics;
+    if (k.ageAdjusted === false) return percent / k.mac40.value;
+    return percent / (k.mac40.value * 10 ** (-0.00269 * (this.ageYears - 40)));
+  }
+
+  note(text) {
+    this.log.unshift({ t: this.now(), text });
+    if (this.log.length > 14) this.log.pop();
+  }
+
+  giveBolus(drug, dose, unit) {
+    this.doses.push({ drug, kind: 'bolus', t: this.now(), dose });
+    this.note(`${DRUGS[drug].label} ${dose} ${unit}`);
+    this.rebuild();
+  }
+
+  toggleInfusion(drug, rate, unit, button) {
+    const open = this.running.get(drug);
+    if (open) {
+      open.until = this.now();
+      this.running.delete(drug);
+      this.note(`${DRUGS[drug].label} infusion off`);
+      button.setAttribute('aria-pressed', 'false');
+    } else {
+      const segment = { drug, kind: 'infusion', t: this.now(), rate };
+      this.doses.push(segment);
+      this.running.set(drug, segment);
+      this.note(`${DRUGS[drug].label} ${rate} ${unit}`);
+      button.setAttribute('aria-pressed', 'true');
+    }
+    this.rebuild();
+  }
+
+  /** set a vaporiser or the nitrous oxide dial to an end-tidal percentage */
+  setInhaled(drug, percent) {
+    const open = this.running.get(drug);
+    if (open) {
+      open.until = this.now();
+      this.running.delete(drug);
+    }
+    if (percent > 0) {
+      const segment = { drug, kind: 'inhaled', t: this.now(), percent };
+      this.doses.push(segment);
+      this.running.set(drug, segment);
+      this.note(`${DRUGS[drug].label} ${percent}%, ${this.#mac(drug, percent).toFixed(2)} aaMAC`);
+    } else {
+      this.note(`${DRUGS[drug].label} off`);
+    }
+    this.rebuild();
+  }
+
+  addEvent(kind, label) {
+    this.events.push({ kind, t: this.now() });
+    this.note(label);
+    this.rebuild();
+  }
+
+  reset() {
+    this.doses = [];
+    this.events = [];
+    this.log = [];
+    this.running.clear();
+    for (const b of this.root.querySelectorAll('[aria-pressed=true]')) {
+      b.setAttribute('aria-pressed', 'false');
+    }
+    for (const s of this.root.querySelectorAll('select.dial')) s.value = '0';
+    this.note('Nothing given');
+    this.rebuild();
+  }
+
+  #showAge() {
+    this.ageOut.textContent = `${this.ageYears} yr`;
+    const open = this.running.get('sevoflurane') || this.running.get('isoflurane')
+      || this.running.get('desflurane');
+    this.macOut.textContent = open
+      ? `${DRUGS[open.drug].label} ${open.percent}% is ${this.#mac(open.drug, open.percent).toFixed(2)} age-adjusted MAC`
+      : 'MAC falls with age, so the same dialled percentage is a deeper anesthetic in an older patient.';
+  }
+
+  #showLog() {
+    this.logList.replaceChildren(
+      ...this.log.map((e) => el('li', {}, [el('span', { textContent: mmss(e.t) }), ` ${e.text}`])),
+    );
+  }
+
+  #build(root) {
+    this.root = root;
+    this.ageOut = el('output', { id: 'age-out' });
+    const age = el('input', {
+      type: 'range', min: 18, max: 95, step: 1, value: this.ageYears, id: 'age',
+    });
+    age.addEventListener('input', () => {
+      this.ageYears = Number(age.value);
+      this.rebuild();
+    });
+    this.macOut = el('p', { className: 'mac' });
+
+    const ivRow = el('div', { className: 'tools' });
+    for (const d of IV) {
+      const dose = el('input', {
+        type: 'number', value: d.bolus, step: d.bolus / 4, min: 0, className: 'dose',
+        'aria-label': `${DRUGS[d.key].label} bolus in ${d.unit}`,
+      });
+      const give = el('button', { type: 'button', textContent: DRUGS[d.key].label });
+      give.addEventListener('click', () => this.giveBolus(d.key, Number(dose.value), d.unit));
+      const run = el('button', {
+        type: 'button', textContent: 'Infuse', className: 'small',
+        'aria-label': `${DRUGS[d.key].label} infusion at ${d.rate} ${d.rateUnit}`,
+      });
+      run.setAttribute('aria-pressed', 'false');
+      run.addEventListener('click', () => this.toggleInfusion(d.key, d.rate, d.rateUnit, run));
+      ivRow.append(el('span', { className: 'drug' }, [give, dose, el('span', { className: 'unit', textContent: d.unit }), run]));
+    }
+
+    const gasRow = el('div', { className: 'tools' });
+    for (const v of VOLATILES) {
+      const dial = el('select', { className: 'dial', 'aria-label': `${DRUGS[v.key].label} end-tidal percentage` });
+      for (const p of v.steps) dial.add(new Option(p === 0 ? 'off' : `${p}%`, p));
+      dial.addEventListener('change', () => this.setInhaled(v.key, Number(dial.value)));
+      gasRow.append(el('label', {}, [`${DRUGS[v.key].label} `, dial]));
+    }
+
+    const eventRow = el('div', { className: 'tools' });
+    for (const [kind, label] of EVENT_BUTTONS) {
+      const b = el('button', { type: 'button', textContent: label, className: 'small' });
+      b.addEventListener('click', () => this.addEvent(kind, label));
+      eventRow.append(b);
+    }
+    const clear = el('button', { type: 'button', textContent: 'Clear the case', className: 'small' });
+    clear.addEventListener('click', () => this.reset());
+    eventRow.append(clear);
+
+    this.logList = el('ol', { className: 'log', 'aria-label': 'What has been given' });
+
+    root.replaceChildren(
+      el('label', { className: 'age' }, ['Age ', age, this.ageOut]),
+      this.macOut,
+      el('h3', { textContent: 'Give a drug' }),
+      ivRow,
+      el('h3', { textContent: 'Vaporiser and nitrous oxide' }),
+      gasRow,
+      el('h3', { textContent: 'Events' }),
+      eventRow,
+      this.logList,
+    );
+  }
+}
