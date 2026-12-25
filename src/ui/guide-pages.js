@@ -1,15 +1,11 @@
-// section headings for the two text tabs. placeholder only, no teaching text yet.
+// sections of the two text tabs. a section is { title, html }, or just a heading
+// while its text is still to come.
+import { INSTRUCTIONS } from './instructions.js';
+
 const FILLER = 'Placeholder. Text for this section is still to come.';
 
 export const PAGES = {
-  instructions: [
-    'Reading the monitor screen',
-    'Choosing a preset state',
-    'Running a case with drugs, age and events',
-    'Splitting the trace into waves',
-    'Comparing power spectra',
-    'Time, speed and display settings',
-  ],
+  instructions: INSTRUCTIONS,
   guide: [
     'Reading the spectrogram',
     'States of anesthesia',
@@ -21,14 +17,16 @@ export const PAGES = {
   ],
 };
 
-export function fillPage(root, headings) {
-  for (const text of headings) {
+export function fillPage(root, sections) {
+  for (const item of sections) {
+    const { title, html } = typeof item === 'string'
+      ? { title: item, html: `<p>${FILLER}</p>` }
+      : item;
     const section = document.createElement('section');
     const h = document.createElement('h2');
-    const p = document.createElement('p');
-    h.textContent = text;
-    p.textContent = FILLER;
-    section.append(h, p);
+    h.textContent = title;
+    section.innerHTML = html; // our own fixed text, never user input
+    section.prepend(h);
     root.append(section);
   }
 }

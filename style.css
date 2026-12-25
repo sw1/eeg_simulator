@@ -36,6 +36,17 @@ header p { font-size: 14px; }
 .page { max-width: 820px; margin: 0 auto; padding: 0 20px 28px; }
 .page section { background: var(--paper); border-radius: 10px; padding: 14px 16px; margin-bottom: 12px; }
 .page h2 { margin-bottom: 6px; }
+.page h3 { font-size: 16px; margin: 14px 0 4px; }
+.page p + p, .page p + .scroll, .page .scroll + p { margin-top: 10px; }
+.page ol, .page ul { margin: 6px 0; padding-left: 24px; }
+.page li { margin-bottom: 4px; }
+.page .scroll { overflow-x: auto; }
+.page table { border-collapse: collapse; width: 100%; font-size: 15px; }
+.page th, .page td {
+  text-align: left; vertical-align: top; padding: 6px 12px 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+.page tbody th { width: 28%; font-weight: 600; }
 
 main {
   display: grid; grid-template-columns: minmax(0, 560px) minmax(0, 1fr);
