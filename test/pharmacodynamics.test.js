@@ -10,6 +10,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createPharmacodynamics } from '../src/pharmacodynamics.js';
+import {
+  SENSITIVITY,
+  SUPPRESSION,
+  PATIENT
+} from '../src/drug-parameters.js';
 
 const AWAKE_AGE = 40;
 const YOUNG = 28;
@@ -430,6 +435,70 @@ test('bad input is rejected rather than silently ignored', () => {
     () => createPharmacodynamics({ events: [{ kind: 'sneeze', t: 0 }] }).at(10),
     /unknown event/
   );
+});
+
+test('sensitivity: a standard induction suppresses the vulnerable brain only', () => {
+  // Morisson 2026, n = 239 aged >= 70: 61/239 (25.5%) burst-suppressed after
+  // propofol 1-1.5 mg/kg, at the same weight-based dose and the same age as
+  // those who did not, reaching a lowest BIS of 34 (26-41) against 42 (38-48).
+  const induction = (sensitivity) =>
+    createPharmacodynamics({
+      patient: { ageYears: 75, weightKg: 75, sensitivity },
+      doses: [{ drug: 'propofol', kind: 'bolus', t: 0, dose: 1.3 }]
+    });
+  const peak = (pd) => {
+    let worst = 0;
+    for (let t = 0; t <= 420; t += 5) worst = Math.max(worst, pd.at(t).suppression);
+    return worst;
+  };
+  const ordinary = induction(SENSITIVITY.normal.value);
+  const vulnerable = induction(SENSITIVITY.vulnerable.value);
+
+  assert.equal(peak(ordinary), 0, 'an ordinary patient does not suppress here');
+  assert.ok(peak(vulnerable) > 0, 'the vulnerable brain does');
+  // And it stays shallow: their mean SR was 2.1% and max 2.6%.
+  assert.ok(peak(vulnerable) < 0.1, `shallow, not flat: ${peak(vulnerable)}`);
+
+  // The same dose is also simply deeper, which is why the index diverges.
+  const at = (pd) => pd.at(120);
+  assert.ok(at(vulnerable).detail.ceGaba > 1.5 * at(ordinary).detail.ceGaba);
+  assert.ok(at(vulnerable).bands.slow.amp > at(ordinary).bands.slow.amp);
+});
+
+test('sensitivity is a separate axis from age', () => {
+  // Age did not differ between the groups (75 vs 76, P = 0.585), so the model
+  // must be able to make a young patient sensitive and an old one ordinary.
+  const sevo = (ageYears, sensitivity) =>
+    createPharmacodynamics({
+      patient: { ageYears, sensitivity },
+      doses: [{ drug: 'sevoflurane', kind: 'inhaled', t: 0, mac: 1.0 }]
+    }).at(2400);
+  assert.equal(sevo(YOUNG, 1).suppression, 0);
+  assert.ok(sevo(YOUNG, SENSITIVITY.vulnerable.value).suppression > 0);
+  assert.ok(
+    sevo(YOUNG, SENSITIVITY.vulnerable.value).suppression > sevo(OLD, 1).suppression,
+    'a sensitive young brain can suppress where an ordinary old one does not'
+  );
+});
+
+test('suppression has a shallow toe and an unchanged deep end', () => {
+  // Morisson 2026 measured the toe: a just-suppressing dose gives a few per
+  // cent of the minute, not a near-flat trace.
+  const sr = (mac) => sevoGa(OLD, mac).suppression;
+  const threshold = SUPPRESSION.threshold.value
+    - PATIENT.suppressionThresholdDropPerYear.value * (OLD - PATIENT.ageRefYears);
+  assert.ok(sr(threshold + 0.05) < 0.03, 'just over threshold is single digits');
+  assert.ok(sr(threshold + 0.05) > 0, 'but it is not nothing');
+  assert.ok(sr(threshold + 1.0) > 0.5, 'deep is still deep');
+  assert.ok(sr(threshold + 0.05) < sr(threshold + 0.2));
+});
+
+test('the awake alpha peak slows with age', () => {
+  // Morisson 2026, n = 239, eyes closed, median age 76: awake alpha peak
+  // 8.47 Hz (8.22-9.24) on a frontal montage. Ours should at least move.
+  assert.ok(awake(80).bands.alpha.freq < awake(28).bands.alpha.freq);
+  const elderly = awake(76).bands.alpha.freq;
+  assert.ok(elderly >= 8 && elderly < 10, `aged awake alpha ${elderly}`);
 });
 
 test('an infusion reaches its plateau in minutes, not half-lives', () => {
