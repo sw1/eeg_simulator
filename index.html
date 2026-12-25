@@ -34,6 +34,7 @@
     </div>
     <div class="eeg">
       <canvas id="eeg" role="img" aria-label="Four frontal EEG channels, L1, R1, L2 and R2"></canvas>
+      <div id="label-tip" class="tip" role="status" hidden></div>
       <button id="chart-speed" type="button" aria-label="Change chart speed"></button>
       <button id="sensitivity" type="button" aria-label="Change waveform amplitude"></button>
     </div>
@@ -108,6 +109,18 @@
             aria-label="Fraction of time suppressed">
           <output id="supp-out"></output></label>
       </div>
+      <details id="labels" class="labels">
+        <summary>Mark patterns on the monitor</summary>
+        <div class="tools">
+          <label><input type="checkbox" id="label-on"> Mark them</label>
+          <label><input type="checkbox" id="label-quiz"> Quiz: hide the name until I click the marker</label>
+        </div>
+        <div class="tools" id="label-kinds"></div>
+        <p class="mac">Each marker is measured from the drawn signal, not read from the
+          patient state, so it can be wrong in the same places a monitor is. On a clean
+          simulated trace it will look more certain than it ever is on a real one. Hover
+          a marker to see what argued for it.</p>
+      </details>
       <div id="rows"></div>
       <p id="by-hand" role="status"></p>
       <p id="hint" role="status"></p>
