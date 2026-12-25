@@ -13,10 +13,10 @@ Every parameter in `src/drug-parameters.js` carries a `src` tag:
 | `opinion` | expert opinion: Steve's teaching guide, a review, or a standard clinical reference value |
 | `assumption` | a modelling choice, not measured, chosen to reproduce a described qualitative pattern |
 
-Counting the tags: of the 54 parameters that set a band's response to a drug, 16
-are `measured`, 2 are `opinion` and 36 are `assumption`. Over the whole file,
-including kinetics, age, sensitivity and events, it is 24 measured, 6 opinion and
-87 assumption. The caricature is mostly assumption held in place by a few measured
+Counting the tags: of the 54 parameters that set a band's response to a drug, 18
+are `measured`, 3 are `opinion` and 33 are `assumption`. Over the whole file,
+including kinetics, age, sensitivity and events, it is 27 measured, 11 opinion and
+103 assumption. The caricature is mostly assumption held in place by a few measured
 anchors. That ratio is the honest summary of this module.
 
 ## The one thing to know before trusting any of it
@@ -74,8 +74,9 @@ Positive is more power.
 | beta | −8.0 dB | assumption |
 | gamma | −14.0 dB | assumption |
 | alpha peak | 10.3 Hz | measured |
-| reference bolus | 2 mg/kg | assumption |
+| reference bolus | 1.65 mg/kg | assumption |
 | reference infusion | 100 µg/kg/min | assumption |
+| redistribution half-life | 2.0 min, 85% of a bolus | assumption |
 | effect-site half-life | 12 min | assumption |
 | t½ke0 | 1.7 min | assumption |
 | burst suppression | yes | measured |
@@ -88,6 +89,24 @@ full text read) gives the maintenance alpha peak at 10.3 ± 1.1 Hz with power
 2.1 ± 4.3 dB and coherence 0.71 ± 0.1. The alpha *amplitude* figure above is an
 assumption: the two papers' dB figures are against different baselines and
 cannot be transferred.
+
+The reference bolus is the dose that peaks at `ce = 1`, i.e. at reference
+general anesthesia, **in a 50-year-old**. It was 2.0 mg/kg, which left an
+ordinary elderly induction of 1.3 mg/kg peaking at 0.65 and reading an index in
+the sixties where Morisson 2026 measured a lowest BIS of 42. With age now on
+hypnotic potency (see Patient variables), 1.65 mg/kg is the value at which
+2.2 mg/kg in a young adult and 1.3 mg/kg at 75 both land at reference depth.
+
+A propofol bolus ends by redistribution, not by metabolism, and the model now
+says so: 85% of a bolus leaves on a 2 min phase and the rest on the 12 min one.
+With a single exponential the effect site peaked 5.6 min after the bolus and any
+suppression it caused lasted five minutes; it now peaks at about 3 min and
+suppresses for under three. The split and both half-lives are assumptions, from
+the standard three-compartment account rather than a paper read here. Ketamine
+(3 min, 60%), fentanyl (3 min, 70%) and dexmedetomidine (6 min, 50%) have the
+same structure. Remifentanil does not: plasma esterases clear it as fast as
+redistribution would, so its single 4 min exponential already is the fast
+phase.
 
 ### Sevoflurane (and isoflurane, desflurane)
 
@@ -218,8 +237,10 @@ runs deeper than the plateau on purpose, as it does in a real patient.
 | alpha | −2.0 dB | assumption |
 | beta | −6.0 dB | measured |
 | gamma | −6.0 dB | assumption |
-| reference bolus | 30 µg/kg | measured (the range studied) |
-| stimulus blunting | exp(−1.6 × effect) | assumption |
+| reference bolus, fentanyl | 2 µg/kg | opinion (ordinary clinical dose) |
+| reference bolus, remifentanil | 1 µg/kg | opinion (ordinary clinical dose) |
+| EEG reference multiple | ×15 of that dose | measured for fentanyl, assumption for remifentanil |
+| stimulus blunting | exp(−0.9 × effect) | assumption |
 | burst suppression | never | measured |
 
 Sebel 1981 Anesthesiology, n = 39 cardiac surgical patients, abstract read:
@@ -229,12 +250,27 @@ the EEG response to fentanyl. Stephan 1989 Anaesthesist (n = 20, abstract only,
 in German) reports the same direction for high-dose sufentanil: fewer fast
 waves, more delta.
 
-Because `ce = 1` means 30 µg/kg, an ordinary intraoperative 1–3 µg/kg dose moves
-the bands very little. That is intended and the tests assert it. The main
-modelled action of an opioid at clinical doses is antinociception, not a band
-signature. Olofsen 2002 supports that reading: remifentanil at 8 ng/ml raised the
+**An opioid now carries two exposures, because one scale cannot serve both of
+its actions.** Antinociception is close to full at the ordinary doses the
+reference bolus and rate are set to; the slow-delta EEG signature needs about
+fifteen times that, which is where Sebel 1981's 30 µg/kg sits. So an ordinary
+dose blunts a noxious stimulus and barely moves a band, which is the clinical
+picture. Olofsen 2002 supports that reading: remifentanil at 8 ng/ml raised the
 sevoflurane C50 for spectral edge by 80% but did not change the C50 derived from
 BIS.
+
+Before this change there was one scale, set to the high-dose exposure, and
+`pharmacodynamics.js` applied fentanyl's band table to *every* opioid. Since
+remifentanil's reference bolus was a clinical 1 µg/kg, an ordinary remifentanil
+bolus was handed the EEG of a 30 µg/kg fentanyl load: it dropped the index to 69
+on its own, and to 24 on top of an elderly induction. Its own band table, meant
+to be the weaker one, was dead code. Both opioids now use the same high-dose
+table, because what is published is a class effect of mu agonism and the two are
+roughly equipotent per microgram, and both reach it only at fifteen times a
+clinical dose. The equipotency is an assumption. Blunting fell from exp(−1.6)
+to exp(−0.9) in the same change: with a clinical reference dose, 1.6 would have
+blunted four fifths of a laryngoscopy, where before the change no clinical dose
+blunted anything at all.
 
 ### Nitrous oxide
 
@@ -253,14 +289,35 @@ values are assumptions.
 | alpha peak frequency | −0.019 Hz per year | assumption (direction measured) |
 | suppression threshold | 1.35 at age 50, −0.0085 per year | assumption (direction measured) |
 | age-adjusted MAC | ×10^(−0.00269 per year) from age 40 | assumption (direction measured) |
+| IV hypnotic potency | ×10^(+0.0057 per year) from age 50 | assumption |
 | sensitivity, ordinary | ×1.0 on hypnotic exposure | measured |
-| sensitivity, vulnerable brain | ×1.9 | assumption (phenotype measured) |
+| sensitivity, vulnerable brain | ×1.15 | assumption (phenotype measured) |
 
 The reference age is 50, matching the middle-aged adult the `src/states.js`
 presets were hand-set for, so a 50-year-old gets no age correction. With the age
 term the suppression threshold lands near 1.0 age-adjusted MAC at 90 years,
 which is where Schwerin 2024 found the elderly suppressing, and above 1.5 in a
 young adult.
+
+### Age on hypnotic potency
+
+The same milligram per kilogram goes deeper in an old brain. This was the axis
+the model was missing: age changed amplitude, alpha and the suppression
+threshold but not potency, so a weight-based induction read the same depth at 30
+and at 90. The anchor is dosing practice rather than a measured Ce50 ratio: an
+induction bolus is 2–2.5 mg/kg of propofol in a young adult and 1–1.5 mg/kg over
+70, which is a factor of about 1.7 for the same effect, and Morisson 2026's
+1.31 mg/kg in a cohort of median age 76 reached a lowest BIS of 42 (38–48). The
+rate above is set so both hold at once: ×1.44 at 75 and ×1.73 at 90 against the
+50-year-old reference. Hence `assumption`. The standard account of elderly
+propofol pharmacokinetics (a smaller central volume; Schnider 1998 and Schüttler
+and Ihmsen 2000, from memory, **not read here**) says the direction is real and
+partly kinetic rather than purely pharmacodynamic, which one potency term cannot
+separate.
+
+It applies only to the IV GABAergic hypnotics. A dialled volatile percentage
+already becomes age-adjusted MAC, so applying this to it as well would count the
+same correction twice.
 
 ### Sensitivity: a second axis, not more age
 
@@ -277,35 +334,56 @@ raw EEG. At an indistinguishable weight-based dose (1.31 [1.12–1.58] vs 1.28
 against 1 (0–4) min at comparable age-adjusted MAC (1.0 vs 1.04, P = 0.068) and
 comparable mean BIS (46.2 vs 47.0, P = 0.096).
 
-Two findings make this a separate axis rather than a stronger age term:
+**Age did not differ between the groups**: 75 (73–80) against 76 (73–80),
+P = 0.585. Above 70, age stops discriminating; the variation is between
+patients. The age term is still right across the lifespan, but it is wrong to
+read the 90-year-old case as suppressing *because* of age alone.
 
-- **Age did not differ between the groups**: 75 (73–80) against 76 (73–80),
-  P = 0.585. Above 70, age stops discriminating; the variation is between
-  patients. Our age term is still right across the lifespan, but it is wrong to
-  read the 90-year-old case as suppressing *because* of age alone.
-- **The age term cannot reach this behaviour at all.** Propofol's reference
-  bolus is 2.0 mg/kg and the bolus kernel peaks at exactly ce = 1, so 1.3 mg/kg
-  peaks at ce 0.65, while the threshold is 1.14 at age 75 and 1.01 at 90. Before
-  this change, no ordinary induction dose could suppress at any age, where the
-  paper sees it in one patient in four.
+The phenotype and roughly how deep it goes are measured; the ×1.15 is not. It
+was tuned by driving the real signal chain. A 1.3 mg/kg induction in a
+75-year-old now reads, measured off the generated signal:
 
-The phenotype and roughly how deep it goes are measured; the ×1.9 is not. It was
-tuned by driving the real signal chain: a 1.3 mg/kg induction in a 75-year-old
-then reaches a measured index of 35 against their lowest BIS of 34, with a mean
-suppression ratio of 2.5% against their 2.1%. What does not match is the
-duration, about 3 min against their median 48 s, because one effect compartment
-with a 12 min half-life has no redistribution to end it.
+| | ordinary | vulnerable | Morisson 2026 |
+| --- | --- | --- | --- |
+| lowest index | 39 | 34 | 42 (38–48) vs 34 (26–41) |
+| mean suppression ratio | 0 | 0.9% | 2.1% (0.0–9.2) |
+| maximum suppression ratio | 0 | 5.9% | 2.6% (0.0–17.5) |
+| time with SR > 0 | none | 166 s | 48 s (0–104) |
 
-**A calibration mismatch this paper exposes, and does not fix.** Their *ordinary*
-patient reached a lowest BIS of 42 on the full protocol, which was propofol
-1–1.5 mg/kg with remifentanil 1 µg/kg and lidocaine. Ours reaches about 63 on
-propofol alone, and about 24 when the remifentanil bolus is included, because
-remifentanil's reference exposure is a clinical 1 µg/kg and its sedation
-contribution is an assumption. So the model straddles the measured answer rather
-than hitting it, and the integration test asserts only the direction and the gap
-between the two patients. Fixing the absolute index after an induction bolus
-means retuning opioid potency or the index constants, which is a separate
-decision.
+The multiplier was ×1.9 when the model had no age term on hypnotic potency,
+because it was doing that job too: an ordinary 75-year-old then read 63 on this
+induction instead of 42, so only a near-doubling could suppress anyone. With age
+now on potency, what is left for this axis is 15%, which is also a more
+plausible amount of between-patient variation than 90%.
+
+One consequence of that is worth stating, because an earlier test asserted the
+opposite: a sensitive *young* brain no longer suppresses where an ordinary old
+one does not. The age term drops the threshold by 0.34 reference units over the
+40 years to 90 and the multiplier is worth 15%, so age dominates by a wide
+margin. That ordering is the honest one. Morisson 2026 found the phenotype
+*within* a 70+ cohort; it did not find that being sensitive outweighs being old.
+
+**What still does not match is the duration**: 166 s against their median 48 s
+(0–104), above the quartile although inside the range their maxima imply.
+Redistribution brought it down from five minutes; the rest is the toe of the
+dose-response curve. The exposure stays just over the threshold for as long as
+the bolus is near its peak, and nothing in a one-compartment effect site makes
+that tip sharper.
+
+**The calibration mismatch this paper exposed is now fixed.** Their ordinary
+patient reached a lowest BIS of 42 on propofol 1–1.5 mg/kg with remifentanil
+1 µg/kg; the model read 63 on propofol alone and 24 once the remifentanil bolus
+was in, straddling the answer rather than hitting it. Both causes turned out to
+be elsewhere than in the sensitivity axis: the opioid band table was being
+applied to the wrong drug (see Opioids) and propofol potency had no age term.
+With both fixed the model reads 39 to 42 on propofol alone, depending on the
+window read, and about two points lower with the remifentanil bolus, and the integration test now asserts that both patients land
+inside their measured interquartile ranges rather than merely differing.
+
+An independent check fell out of the same change. At 1.06 age-adjusted MAC of
+sevoflurane a 90-year-old now reads a mean index near 47, against the 46.2 and
+47.0 Morisson 2026 measured at 1.00 and 1.04 aaMAC in the same age group. That
+figure was not tuned for; the calibration was done on the induction bolus.
 
 **What was deliberately not taken from this paper.** Its preoperative EEG
 markers of the phenotype are real but weak and are not modelled: of 22 baseline

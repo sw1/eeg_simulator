@@ -11,6 +11,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createPharmacodynamics } from '../src/pharmacodynamics.js';
 import {
+  DRUGS,
   SENSITIVITY,
   SUPPRESSION,
   PATIENT
@@ -27,8 +28,21 @@ const steady = (doses, ageYears = AWAKE_AGE, t = 2400) =>
 const awake = (ageYears = AWAKE_AGE) =>
   createPharmacodynamics({ patient: { ageYears } }).at(0);
 
+/**
+ * The rate that reaches reference depth at a given age. refRate is anchored to
+ * the 50-year-old reference, and PATIENT.hypnoticPotencyLog10PerYear makes the
+ * same rate worth more exposure with age, so a young adult needs a third more
+ * of it: 133 µg/kg/min here, which is an ordinary maintenance rate.
+ */
+const refPropofolRate = (ageYears) =>
+  DRUGS.propofol.kinetics.refRate /
+  Math.pow(10, PATIENT.hypnoticPotencyLog10PerYear.value * (ageYears - PATIENT.ageRefYears));
+
 const propofolGa = (ageYears = YOUNG) =>
-  steady([{ drug: 'propofol', kind: 'infusion', t: 0, rate: 100 }], ageYears);
+  steady(
+    [{ drug: 'propofol', kind: 'infusion', t: 0, rate: refPropofolRate(ageYears) }],
+    ageYears
+  );
 
 const sevoGa = (ageYears = YOUNG, mac = 1.0) =>
   steady([{ drug: 'sevoflurane', kind: 'inhaled', t: 0, mac }], ageYears);
@@ -129,6 +143,57 @@ test('dexmedetomidine: spindles near the top of the alpha band, slow waves', () 
     'but less slow power than propofol general anesthesia'
   );
   assert.equal(dex.suppression, 0, 'dexmedetomidine does not suppress');
+});
+
+test('an ordinary opioid dose blunts a stimulus without reading as depth', () => {
+  // Olofsen 2002, n = 36: remifentanil at 8 ng/ml did not change the
+  // sevoflurane C50 derived from BIS. An ordinary dose is antinociception, not
+  // hypnosis. Until the opioid tables were separated, every opioid used
+  // fentanyl's 30 µg/kg signature, so 1 µg/kg of remifentanil on its own put
+  // the index in the sixties.
+  const base = awake();
+  for (const [drug, dose] of [['remifentanil', 1], ['fentanyl', 2]]) {
+    const op = steady([{ drug, kind: 'bolus', t: 0, dose }], AWAKE_AGE, 180);
+    assert.ok(
+      op.bands.slow.amp < 1.15 * base.bands.slow.amp,
+      `${drug} should barely move slow power: ${op.bands.slow.amp.toFixed(2)}`
+    );
+    assert.ok(op.detail.sedation < 0.2, `${drug} alone does not sedate`);
+  }
+
+  // It does blunt, which is the action a clinical dose has.
+  const spec = (doses) =>
+    createPharmacodynamics({ doses, events: [{ kind: 'intubation', t: 180 }] }).at(190);
+  const bare = spec([]);
+  const opioid = spec([{ drug: 'remifentanil', kind: 'bolus', t: 0, dose: 1 }]);
+  assert.ok(opioid.detail.stimulus < 0.6 * bare.detail.stimulus, 'laryngoscopy blunted');
+  assert.ok(opioid.detail.stimulus > 0.2 * bare.detail.stimulus, 'but not abolished');
+});
+
+test('a bolus peaks in minutes and redistributes away', () => {
+  // A single exponential put propofol's effect-site peak 5.6 min after the
+  // bolus and left a 12 min tail; a bolus ends by redistribution, so most of it
+  // now leaves on a 2 min phase.
+  const pd = createPharmacodynamics({
+    doses: [
+      { drug: 'propofol', kind: 'bolus', t: 0, dose: DRUGS.propofol.kinetics.refBolus }
+    ]
+  });
+  const ce = (t) => pd.at(t).detail.ce.Propofol;
+  let tPeak = 0;
+  for (let t = 1; t <= 1200; t += 1) if (ce(t) > ce(tPeak)) tPeak = t;
+  assert.ok(tPeak > 60 && tPeak < 240, `peak at ${tPeak}s`);
+  assert.ok(Math.abs(ce(tPeak) - 1) < 0.02, 'and still peaks at the reference');
+  // Half of it is gone within ten minutes of the peak, which a 12 min effect
+  // compartment on its own could not do.
+  assert.ok(ce(tPeak + 600) < 0.5, `ten minutes later: ${ce(tPeak + 600).toFixed(2)}`);
+
+  // An infusion is unaffected: the step response is normalised to the same
+  // steady state whatever the disposition phases are.
+  const inf = createPharmacodynamics({
+    doses: [{ drug: 'propofol', kind: 'infusion', t: 0, rate: 100 }]
+  });
+  assert.ok(Math.abs(inf.at(20000).detail.ce.Propofol - 1) < 0.02);
 });
 
 test('opioids: high-voltage delta, no suppression at any dose', () => {
@@ -263,7 +328,9 @@ test('events: extubation brings back muscle artefact', () => {
 
 test('kinetics: reference dose peaks at one, infusion settles at one', () => {
   const bolus = createPharmacodynamics({
-    doses: [{ drug: 'propofol', kind: 'bolus', t: 0, dose: 2 }]
+    doses: [
+      { drug: 'propofol', kind: 'bolus', t: 0, dose: DRUGS.propofol.kinetics.refBolus }
+    ]
   });
   let peak = 0;
   for (let t = 0; t < 900; t += 1) {
@@ -280,7 +347,14 @@ test('kinetics: reference dose peaks at one, infusion settles at one', () => {
   // Doubling the dose doubles the exposure: the kinetics are linear even
   // though the effect is not.
   const doubled = createPharmacodynamics({
-    doses: [{ drug: 'propofol', kind: 'bolus', t: 0, dose: 4 }]
+    doses: [
+      {
+        drug: 'propofol',
+        kind: 'bolus',
+        t: 0,
+        dose: 2 * DRUGS.propofol.kinetics.refBolus
+      }
+    ]
   });
   assert.ok(
     Math.abs(doubled.at(120).detail.ce.Propofol / bolus.at(120).detail.ce.Propofol - 2) <
@@ -333,7 +407,12 @@ test('emergence in a 90-year-old on sevoflurane, ketamine and dexmedetomidine', 
   // 1. A dialled 1.6% in a 90-year-old is over 1 age-adjusted MAC and
   //    suppresses, which is the point of the case.
   assert.ok(maintenance.detail.ceGaba > 1.0);
-  assert.ok(maintenance.suppression > 0.1, 'suppressed at an ordinary dose');
+  // Shallow, not flat: the soft toe on the dose-response curve puts a just-over
+  // threshold exposure at a few per cent of the minute, which is what
+  // Morisson 2026 measured (mean SR 2.1%, max 2.6%). The teaching point is that
+  // an ordinary dialled concentration suppresses this patient at all.
+  assert.ok(maintenance.suppression > 0.02, 'suppressed at an ordinary dose');
+  assert.ok(maintenance.suppression < 0.3, 'but shallowly');
 
   // 2. Emergence undoes it, in order: suppression first, then the slow waves.
   //    Compared against the late case, not against the 25 minute mark: by then
@@ -459,26 +538,43 @@ test('sensitivity: a standard induction suppresses the vulnerable brain only', (
   // And it stays shallow: their mean SR was 2.1% and max 2.6%.
   assert.ok(peak(vulnerable) < 0.1, `shallow, not flat: ${peak(vulnerable)}`);
 
-  // The same dose is also simply deeper, which is why the index diverges.
-  const at = (pd) => pd.at(120);
-  assert.ok(at(vulnerable).detail.ceGaba > 1.5 * at(ordinary).detail.ceGaba);
+  // The same dose is also simply deeper, which is why the index diverges. The
+  // exposure gap is the multiplier itself: 15% now that
+  // PATIENT.hypnoticPotencyLog10PerYear carries the age effect this axis used
+  // to stand in for.
+  const at = (pd) => pd.at(180);
+  assert.ok(
+    Math.abs(
+      at(vulnerable).detail.ceGaba /
+        at(ordinary).detail.ceGaba /
+        SENSITIVITY.vulnerable.value -
+        1
+    ) < 0.01
+  );
   assert.ok(at(vulnerable).bands.slow.amp > at(ordinary).bands.slow.amp);
 });
 
 test('sensitivity is a separate axis from age', () => {
   // Age did not differ between the groups (75 vs 76, P = 0.585), so the model
   // must be able to make a young patient sensitive and an old one ordinary.
-  const sevo = (ageYears, sensitivity) =>
+  const sevo = (ageYears, sensitivity, mac) =>
     createPharmacodynamics({
       patient: { ageYears, sensitivity },
-      doses: [{ drug: 'sevoflurane', kind: 'inhaled', t: 0, mac: 1.0 }]
+      doses: [{ drug: 'sevoflurane', kind: 'inhaled', t: 0, mac }]
     }).at(2400);
-  assert.equal(sevo(YOUNG, 1).suppression, 0);
-  assert.ok(sevo(YOUNG, SENSITIVITY.vulnerable.value).suppression > 0);
-  assert.ok(
-    sevo(YOUNG, SENSITIVITY.vulnerable.value).suppression > sevo(OLD, 1).suppression,
-    'a sensitive young brain can suppress where an ordinary old one does not'
-  );
+
+  // A sensitive young brain suppresses at a dose an ordinary young brain does
+  // not, which is what makes this an axis of its own.
+  assert.equal(sevo(YOUNG, 1, 1.4).suppression, 0);
+  assert.ok(sevo(YOUNG, SENSITIVITY.vulnerable.value, 1.4).suppression > 0);
+
+  // What is NOT asserted, and was until the recalibration: that a sensitive
+  // young brain suppresses where an ordinary old one does not. The age term
+  // drops the threshold by 0.34 reference units over the 40 years to 90, and
+  // the multiplier is now worth 15%, so age dominates by a wide margin. That
+  // ordering is the honest one: Morisson 2026 found the phenotype within a
+  // 70+ cohort, not that it outweighs being old.
+  assert.ok(sevo(OLD, 1, 1.2).suppression > sevo(YOUNG, 1, 1.2).suppression);
 });
 
 test('suppression has a shallow toe and an unchanged deep end', () => {

@@ -66,36 +66,89 @@ function effectFromCe(ce) {
 }
 
 /**
- * Unit-peak impulse response of a one-compartment drug with an effect
- * compartment: a bolus at tau = 0 peaks at exactly 1.
+ * Disposition phases of an IV drug: the exponentials the plasma concentration
+ * falls by after a bolus, as {frac, k} with frac summing to 1.
+ *
+ * A drug with only tHalfElim keeps the old single exponential. One that also
+ * declares tHalfRedist gets a fast phase as well, which is what ends a bolus in
+ * a real patient: the drug leaves the plasma for muscle and fat long before any
+ * of it is metabolised. Without it the effect site peaks several minutes late
+ * and nothing short of the elimination half-life can bring it down again.
  */
-function bolusKernel(tau, kElim, kE0) {
-  if (tau <= 0) return 0;
-  if (Math.abs(kE0 - kElim) < 1e-9) {
-    // Degenerate case: tau * k * e * exp(-k tau), peak 1 at tau = 1/k.
-    const k = kElim;
-    return k * tau * Math.E * Math.exp(-k * tau);
-  }
-  const tPeak = Math.log(kE0 / kElim) / (kE0 - kElim);
-  const shape = (t) => Math.exp(-kElim * t) - Math.exp(-kE0 * t);
-  const peak = shape(tPeak);
-  return peak > 0 ? shape(tau) / peak : 0;
+function phasesOf(k) {
+  const slow = rateFromHalfLifeMin(k.tHalfElim.value);
+  if (!k.tHalfRedist) return [{ frac: 1, k: slow }];
+  const frac = k.fracRedist.value;
+  return [
+    { frac, k: rateFromHalfLifeMin(k.tHalfRedist.value) },
+    { frac: 1 - frac, k: slow }
+  ];
 }
 
 /**
- * Unit step response of the same system: an infusion started at tau = 0 and
- * left running approaches 1.
+ * Build the two kernels an IV drug needs, once per drug rather than per sample:
+ * both scan for a normalising constant, so they are far too slow to rebuild ten
+ * times a simulated second.
+ *
+ *   bolus(tau)     unit-peak impulse response: a bolus peaks at exactly 1
+ *   step(tau)      unit step response: an infusion approaches exactly 1
+ *
+ * Each disposition phase reaches the effect site through the same first-order
+ * lag, so the impulse response is the sum of that convolution over the phases.
  */
-function infusionStep(tau, kElim, kE0) {
-  if (tau <= 0) return 0;
-  if (Math.abs(kE0 - kElim) < 1e-9) {
-    const k = kElim;
-    return 1 - (1 + k * tau) * Math.exp(-k * tau);
+function makeIvKernels(k) {
+  const kE0 = rateFromHalfLifeMin(k.tHalfKe0.value);
+  const phases = phasesOf(k);
+  const close = (p) => Math.abs(kE0 - p.k) < 1e-9;
+
+  // Impulse response of one phase, and its running integral.
+  const term = (p, t) =>
+    close(p)
+      ? kE0 * t * Math.exp(-kE0 * t)
+      : (kE0 / (kE0 - p.k)) * (Math.exp(-p.k * t) - Math.exp(-kE0 * t));
+  const integral = (p, t) =>
+    close(p)
+      ? (1 - (1 + kE0 * t) * Math.exp(-kE0 * t)) / kE0
+      : (kE0 / (kE0 - p.k)) *
+        ((1 - Math.exp(-p.k * t)) / p.k - (1 - Math.exp(-kE0 * t)) / kE0);
+
+  const shape = (t) => {
+    let sum = 0;
+    for (const p of phases) sum += p.frac * term(p, t);
+    return sum;
+  };
+
+  // Peak of the impulse response. Two phases give no closed form for it, so it
+  // is scanned coarsely and then refined; the scan covers the slowest drug
+  // here, whose peak is about 32 min in.
+  let tPeak = 0;
+  let peak = 0;
+  for (let t = 1; t <= 7200; t += 2) {
+    const v = shape(t);
+    if (v > peak) {
+      peak = v;
+      tPeak = t;
+    }
   }
-  const area = 1 / kElim - 1 / kE0;
-  const partial =
-    (1 - Math.exp(-kElim * tau)) / kElim - (1 - Math.exp(-kE0 * tau)) / kE0;
-  return partial / area;
+  for (let t = Math.max(0, tPeak - 2); t <= tPeak + 2; t += 0.05) {
+    const v = shape(t);
+    if (v > peak) peak = v;
+  }
+
+  // The step response approaches the area under the impulse response, which is
+  // sum(frac / k): the effect compartment delays the drug without losing any.
+  let area = 0;
+  for (const p of phases) area += p.frac / p.k;
+
+  return {
+    bolus: (tau) => (tau <= 0 || peak <= 0 ? 0 : shape(tau) / peak),
+    step: (tau) => {
+      if (tau <= 0) return 0;
+      let sum = 0;
+      for (const p of phases) sum += p.frac * integral(p, tau);
+      return sum / area;
+    }
+  };
 }
 
 /**
@@ -110,15 +163,15 @@ function infusionStep(tau, kElim, kE0) {
  * the drug's own rate. It peaks above the plateau on the way, as a clinical
  * load does.
  */
-function loadWeight(loadS, kElim, kE0) {
+function loadWeight(loadS, kernels) {
   // Match the gap where the load and the infusion together are largest, which
   // for a slow drug is the load's own peak rather than loadS itself; matching
   // at loadS alone would overshoot the plateau by a third later on.
   let worst = 0;
   for (let tau = loadS; tau <= 20 * loadS; tau += loadS / 10) {
-    const k = bolusKernel(tau, kElim, kE0);
+    const k = kernels.bolus(tau);
     if (k < 1e-6) continue;
-    worst = Math.max(worst, k / Math.max(1 - infusionStep(tau, kElim, kE0), 1e-6));
+    worst = Math.max(worst, k / Math.max(1 - kernels.step(tau), 1e-6));
   }
   return worst > 0 ? 1 / worst : 0;
 }
@@ -200,6 +253,16 @@ function compileDoses(doses, ageYears) {
     }
   }
 
+  // Kernels are built once per drug, not per sample; see makeIvKernels.
+  for (const entry of byDrug.values()) {
+    const k = entry.drug.kinetics;
+    if (k.kind !== 'iv') continue;
+    entry.kernels = makeIvKernels(k);
+    entry.loadW = k.loadOverMin
+      ? loadWeight(k.loadOverMin.value * 60, entry.kernels)
+      : 0;
+  }
+
   // An infusion is loaded only for the rate it adds: starting at 0.7 loads 0.7,
   // turning that up to 1.0 loads 0.3, and turning it down loads nothing.
   for (const entry of byDrug.values()) {
@@ -254,20 +317,18 @@ function ceAt(entry, t) {
     return ce > 0 ? ce : 0;
   }
 
-  const kElim = rateFromHalfLifeMin(k.tHalfElim.value);
-  const kE0 = rateFromHalfLifeMin(k.tHalfKe0.value);
+  const kernels = entry.kernels;
   for (const b of entry.boluses) {
-    if (t > b.t) ce += b.ce * bolusKernel(t - b.t, kElim, kE0);
+    if (t > b.t) ce += b.ce * kernels.bolus(t - b.t);
   }
-  const w = k.loadOverMin ? loadWeight(k.loadOverMin.value * 60, kElim, kE0) : 0;
   for (const inf of entry.infusions) {
     if (t <= inf.t) continue;
-    let s = infusionStep(t - inf.t, kElim, kE0);
-    if (t > inf.until) s -= infusionStep(t - inf.until, kElim, kE0);
+    let s = kernels.step(t - inf.t);
+    if (t > inf.until) s -= kernels.step(t - inf.until);
     ce += inf.ce * s;
     // only the step up in rate is loaded, so turning a running infusion up
     // loads the difference and turning it down loads nothing
-    if (inf.load > 0) ce += inf.load * w * bolusKernel(t - inf.t, kElim, kE0);
+    if (inf.load > 0) ce += inf.load * entry.loadW * kernels.bolus(t - inf.t);
   }
   return ce > 0 ? ce : 0;
 }
@@ -322,6 +383,10 @@ export function createPharmacodynamics(spec = {}) {
     PATIENT.alphaExtraLog10PerYear.value * dAge
   );
   const alphaFreqShift = PATIENT.alphaFreqHzPerYear.value * dAge;
+  const hypnoticAge = Math.pow(
+    10,
+    PATIENT.hypnoticPotencyLog10PerYear.value * dAge
+  );
   const suppressionThreshold =
     SUPPRESSION.threshold.value -
     PATIENT.suppressionThresholdDropPerYear.value * dAge;
@@ -334,9 +399,11 @@ export function createPharmacodynamics(spec = {}) {
     let ceSuppressant = 0;
     let eKetamine = 0;
     let eDex = 0;
-    let eOpioid = 0;
+    let eOpioid = 0; // antinociception, which blunts a noxious stimulus
+    let eOpioidEeg = 0; // the far smaller hypnotic action, which moves the bands
     let eOther = 0; // nitrous oxide and anything else non-GABAergic
     const gabaWeights = [];
+    const opioidWeights = [];
     const detail = {};
 
     for (const entry of entries) {
@@ -348,8 +415,14 @@ export function createPharmacodynamics(spec = {}) {
       if (drug.gabaergic) {
         // The sensitive brain reacts to the dose it was given as if it were a
         // larger one, so depth and suppression move together (Morisson 2026).
-        // detail.ce above keeps the pharmacokinetic exposure, not this one.
-        const ceEff = ce * sensitivity;
+        // The old brain does the same at any given mg/kg, which is why the
+        // elderly are induced with half the dose; for an inhaled agent that
+        // correction is already in its age-adjusted MAC, so only the IV
+        // hypnotics take it here.
+        // detail.ce above keeps the pharmacokinetic exposure, not either of
+        // these.
+        const ceEff =
+          ce * sensitivity * (drug.kinetics.kind === 'iv' ? hypnoticAge : 1);
         ceGaba += ceEff;
         gabaWeights.push({ drug, ce: ceEff });
         if (drug.suppressant) ceSuppressant += ceEff;
@@ -358,7 +431,14 @@ export function createPharmacodynamics(spec = {}) {
       } else if (drug === DRUGS.dexmedetomidine) {
         eDex = Math.max(eDex, effectFromCe(ce));
       } else if (drug.opioid) {
+        // Two exposures, because one clinical scale cannot serve both of an
+        // opioid's actions. Antinociception is close to full at the ordinary
+        // doses refBolus and refRate are set to, while the slow-delta EEG
+        // signature needs about fifteen times that; see eegRefMultiple.
         eOpioid += effectFromCe(ce);
+        const eEeg = effectFromCe(ce / drug.eegRefMultiple.value);
+        eOpioidEeg += eEeg;
+        opioidWeights.push({ drug, e: eEeg });
       } else {
         eOther += effectFromCe(ce);
       }
@@ -387,11 +467,16 @@ export function createPharmacodynamics(spec = {}) {
           gabaDb *= ketAtten;
         }
       }
+      // Each opioid carries its own table. They used to share fentanyl's, which
+      // gave an ordinary remifentanil bolus the EEG of a 30 µg/kg fentanyl load.
+      let opioidDb = 0;
+      for (const w of opioidWeights) opioidDb += w.e * w.drug.bands[band].value;
+
       db[band] =
         gabaDb +
         eKetamine * DRUGS.ketamine.bands[band].value +
         eDex * DRUGS.dexmedetomidine.bands[band].value +
-        eOpioid * DRUGS.fentanyl.bands[band].value +
+        opioidDb +
         eOther * DRUGS.nitrousOxide.bands[band].value +
         stimulus * AROUSAL.bandsPerUnit[band].value;
     }
@@ -444,7 +529,14 @@ export function createPharmacodynamics(spec = {}) {
     // 6. Sedation, for the muscle and blink artefacts a resident uses to tell
     //    an awake trace from an anesthetised one. All assumption.
     const sedation = clamp(
-      0.9 * eGaba + 0.7 * eKetamine + 0.8 * eDex + 0.6 * eOpioid + 0.5 * eOther,
+      // The opioid term uses the hypnotic exposure, not the antinociceptive
+      // one: a 2 µg/kg fentanyl does not close anyone's eyes, a 30 µg/kg load
+      // does.
+      0.9 * eGaba +
+        0.7 * eKetamine +
+        0.8 * eDex +
+        0.6 * eOpioidEeg +
+        0.5 * eOther,
       0,
       1
     );
