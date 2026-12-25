@@ -94,7 +94,8 @@ export class CasePanel {
     const onBoard = Object.entries(p.detail.ce)
       .filter(([, ce]) => ce > 0.05)
       .map(([label]) => label);
-    const parts = [onBoard.length ? `On board: ${onBoard.join(', ')}.` : 'Washing out.'];
+    const idle = this.running.size > 0 ? 'Wash-in under way.' : 'Washing out.';
+    const parts = [onBoard.length ? `On board: ${onBoard.join(', ')}.` : idle];
     if (p.suppression > 0.05) {
       parts.push(`Suppressed about ${Math.round(100 * p.suppression)}% of the time, `
         + 'which is deeper than surgery needs unless that is the goal.');

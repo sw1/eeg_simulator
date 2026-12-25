@@ -87,6 +87,9 @@ const casePanel = new CasePanel(
 
 function setMode(wantCase) {
   caseMode = wantCase;
+  // the progress bar and Jump button describe the preset state machine, which
+  // is idle while a case is running
+  document.querySelector('.progress').hidden = wantCase;
   $('states').hidden = wantCase;
   $('case-panel').hidden = !wantCase;
   press($('modes'), $(wantCase ? 'mode-case' : 'mode-states'));
@@ -99,6 +102,7 @@ function setMode(wantCase) {
     source.select(source.state.key, sim.t);
     sim.setSource(source);
     showState();
+    showProgress();
   }
 }
 $('mode-states').addEventListener('click', () => setMode(false));
@@ -206,7 +210,7 @@ function frame(now) {
   if (now - lastSync > 200) {
     if (caseMode) casePanel.refresh();
     waves.sync();
-    showProgress();
+    if (!caseMode) showProgress();
     $('clock').textContent = clockText(sim.t);
     lastSync = now;
   }
