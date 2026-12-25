@@ -22,6 +22,21 @@ header {
   max-width: 1480px; margin: 0 auto; padding: 14px 20px 12px;
 }
 header p { font-size: 14px; }
+
+/* tabs, and the two text pages */
+.tabs {
+  display: flex; gap: 4px; max-width: 1480px; margin: 0 auto 16px; padding: 0 20px;
+}
+.tabs button {
+  background: none; border: 0; border-bottom: 3px solid transparent; border-radius: 0;
+  font-weight: 600; min-height: 44px;
+}
+.tabs button:hover { border-color: #7d9592; }
+.tabs button[aria-selected=true] { border-color: var(--accent); color: var(--accent); }
+.page { max-width: 820px; margin: 0 auto; padding: 0 20px 28px; }
+.page section { background: var(--paper); border-radius: 10px; padding: 14px 16px; margin-bottom: 12px; }
+.page h2 { margin-bottom: 6px; }
+
 main {
   display: grid; grid-template-columns: minmax(0, 560px) minmax(0, 1fr);
   gap: 20px; align-items: start;
@@ -141,7 +156,8 @@ button[aria-pressed=true] { background: var(--accent); border-color: var(--accen
 }
 @media (max-width: 640px) {
   header { padding-inline: 12px; }
-  main { padding-inline: 8px; }
+  main, .tabs, .page { padding-inline: 8px; }
+  .tabs button { padding-inline: 8px; }
   .row { grid-template-columns: 96px minmax(0, 1fr); padding-block: 6px; gap: 4px 8px; }
   .row .sliders, .row p { grid-column: 1 / -1; }
   .sliders label { min-height: 40px; }

@@ -13,6 +13,13 @@
   <p>For teaching only, not for clinical use. The index is a simulation, not Masimo's PSi algorithm.</p>
 </header>
 
+<div class="tabs" role="tablist" aria-label="Pages">
+  <button id="tab-simulator" type="button" role="tab" aria-controls="panel-simulator" aria-selected="true">Simulator</button>
+  <button id="tab-instructions" type="button" role="tab" aria-controls="panel-instructions" aria-selected="false">Instructions</button>
+  <button id="tab-guide" type="button" role="tab" aria-controls="panel-guide" aria-selected="false">Teaching guide</button>
+</div>
+
+<div id="panel-simulator" role="tabpanel" aria-labelledby="tab-simulator">
 <main>
   <section class="device" aria-label="Simulated EEG monitor">
     <div class="bar top">
@@ -128,6 +135,9 @@
     </section>
   </div>
 </main>
+</div>
+<div id="panel-instructions" class="page" role="tabpanel" aria-labelledby="tab-instructions" tabindex="0" hidden></div>
+<div id="panel-guide" class="page" role="tabpanel" aria-labelledby="tab-guide" tabindex="0" hidden></div>
 <script type="module" src="src/main.js"></script>
 </body>
 </html>

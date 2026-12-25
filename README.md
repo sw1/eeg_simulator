@@ -35,6 +35,8 @@ JavaScript modules from `file://`. Any static host, such as GitHub Pages, does.
 - A suppression slider beside them. Suppression is a gate on the whole signal,
   not a wave, so no amount of slow delta produces it: it is what makes the black
   columns and the suppression ratio.
+- Instructions and Teaching guide tabs, placeholders for now. The simulation
+  waits while either is open.
 - A live power spectrum, with a curve you can keep for comparison.
 - Markers for the patterns worth teaching: spindles, a steady alpha, a theta
   hump, fast activity and bursts. They are detected from the drawn signal by
@@ -59,6 +61,7 @@ simulator's own burst state, because a trace missing its waves looks flat.
 | `src/spectrum.js` | multitaper spectrum, band power, spectral edge |
 | `src/metrics.js` | index, suppression ratio, EMG and artifact from samples |
 | `src/simulation.js` | clock, history and slider overrides |
+| `src/examples.js` | named examples that a `data-example` button loads (none yet) |
 | `src/ui/`, `src/main.js` | the screen |
 
 To add drugs, age or events, write a source: any object with `at(t)`, where `t`
