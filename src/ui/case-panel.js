@@ -4,7 +4,7 @@
 // changes. createPharmacodynamics is pure and cheap, so rebuilding is simpler
 // than mutating a live source, and it keeps at(t) a function of the orders
 // given rather than of the order the buttons were pressed in.
-import { createPharmacodynamics, DRUGS } from '../pharmacodynamics.js';
+import { createPharmacodynamics, DRUGS, SENSITIVITY } from '../pharmacodynamics.js';
 
 const IV = [
   { key: 'propofol', bolus: 2, unit: 'mg/kg', rate: 100, rateUnit: 'µg/kg/min' },
@@ -52,6 +52,7 @@ export class CasePanel {
     this.onNote = onNote;
     this.ageYears = 50;
     this.weightKg = 70;
+    this.sensitivity = SENSITIVITY.normal.value;
     this.doses = [];
     this.events = [];
     this.log = [];
@@ -63,7 +64,11 @@ export class CasePanel {
   /** the source the simulation should be reading */
   get source() {
     return createPharmacodynamics({
-      patient: { ageYears: this.ageYears, weightKg: this.weightKg },
+      patient: {
+        ageYears: this.ageYears,
+        weightKg: this.weightKg,
+        sensitivity: this.sensitivity,
+      },
       doses: this.doses,
       events: this.events,
     });
@@ -96,6 +101,10 @@ export class CasePanel {
       .map(([label]) => label);
     const idle = this.running.size > 0 ? 'Wash-in under way.' : 'Washing out.';
     const parts = [onBoard.length ? `On board: ${onBoard.join(', ')}.` : idle];
+    if (this.sensitivity > 1) {
+      parts.push('Sensitive brain: the same dose goes deeper, and an ordinary '
+        + 'induction can suppress.');
+    }
     if (p.suppression > 0.05) {
       parts.push(`Suppressed about ${Math.round(100 * p.suppression)}% of the time, `
         + 'which is deeper than surgery needs unless that is the goal.');
@@ -206,6 +215,19 @@ export class CasePanel {
     });
     this.macOut = el('p', { className: 'mac' });
 
+    // Morisson 2026: a quarter of patients over 70 burst-suppress after an
+    // ordinary induction dose, at the same age as those who do not.
+    const sensitive = el('input', { type: 'checkbox', id: 'sensitive' });
+    sensitive.addEventListener('change', () => {
+      this.sensitivity = sensitive.checked
+        ? SENSITIVITY.vulnerable.value
+        : SENSITIVITY.normal.value;
+      this.note(sensitive.checked
+        ? 'Sensitive brain phenotype on'
+        : 'Ordinary sensitivity');
+      this.rebuild();
+    });
+
     const ivRow = el('div', { className: 'tools' });
     for (const d of IV) {
       const dose = el('input', {
@@ -245,6 +267,10 @@ export class CasePanel {
 
     root.replaceChildren(
       el('label', { className: 'age' }, ['Age ', age, this.ageOut]),
+      el('label', { className: 'sensitive' }, [
+        sensitive,
+        ' Sensitive brain (burst-suppresses at an ordinary induction dose)',
+      ]),
       this.macOut,
       el('h3', { textContent: 'Give a drug' }),
       ivRow,

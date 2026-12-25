@@ -15,6 +15,7 @@ import assert from 'node:assert/strict';
 import { Simulation } from '../src/simulation.js';
 import { createPharmacodynamics } from '../src/pharmacodynamics.js';
 import { bandPower } from '../src/spectrum.js';
+import { SENSITIVITY } from '../src/drug-parameters.js';
 
 const mean = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
 
@@ -275,4 +276,27 @@ test('emergence in a 90-year-old on sevoflurane, ketamine and dexmedetomidine', 
     source.at(3200).detail.ce.Dexmedetomidine > source.at(3200).detail.ce.Sevoflurane
   );
   assert.ok(source.at(3200).spindle > source.at(1200).spindle);
+});
+
+test('the vulnerable brain reads deeper on the monitor at the same dose', () => {
+  // Morisson 2026, n = 239 aged >= 70: at 1.31 vs 1.28 mg/kg of propofol
+  // (P = 0.414) the patients who burst-suppressed reached a lowest BIS of
+  // 34 (26-41) against 42 (38-48), P < 0.001. The point of this test is that
+  // the divergence is measured off the generated signal, not asserted.
+  const induction = (sensitivity) =>
+    run({
+      patient: { ageYears: 75, weightKg: 75, sensitivity },
+      doses: [{ drug: 'propofol', kind: 'bolus', t: 0, dose: 1.3 }],
+      seconds: 420
+    });
+  const lowest = ({ sim }) =>
+    Math.min(...sim.epochs.map((e) => e.index).filter(Number.isFinite));
+
+  const ordinary = lowest(induction(SENSITIVITY.normal.value));
+  const vulnerable = lowest(induction(SENSITIVITY.vulnerable.value));
+  assert.ok(vulnerable < ordinary - 10, `${vulnerable} vs ${ordinary}`);
+  assert.ok(vulnerable < 45, `vulnerable reaches surgical depth: ${vulnerable}`);
+  // Known mismatch, documented in docs/pharmacodynamics.md: their ordinary
+  // patient reached 42 on a full induction, ours stays lighter than that on
+  // propofol alone, so only the direction and the gap are asserted here.
 });
