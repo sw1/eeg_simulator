@@ -331,18 +331,24 @@ test('emergence in a 90-year-old on sevoflurane, ketamine and dexmedetomidine', 
   assert.ok(maintenance.suppression > 0.1, 'suppressed at an ordinary dose');
 
   // 2. Emergence undoes it, in order: suppression first, then the slow waves.
+  //    Compared against the late case, not against the 25 minute mark: by then
+  //    the dexmedetomidine is on board and adding slow power of its own, which
+  //    is the whole reason the drug is in this case.
   assert.ok(lateCase.suppression < maintenance.suppression);
   assert.equal(emerging.suppression, 0);
-  assert.ok(emerging.bands.slow.amp < maintenance.bands.slow.amp);
+  assert.ok(emerging.bands.slow.amp < lateCase.bands.slow.amp);
   assert.ok(nearlyAwake.bands.slow.amp < emerging.bands.slow.amp);
 
-  // 3. Sedation falls and the artefacts come back, but only part of the way:
-  //    the dexmedetomidine is still on board long after the sevoflurane has
-  //    gone, which is the point of giving it.
-  assert.ok(nearlyAwake.detail.sedation < 0.6);
-  assert.ok(nearlyAwake.detail.sedation < 0.7 * maintenance.detail.sedation);
+  // 3. The artefacts come back and the volatile has gone, but this patient is
+  //    not awake: the dexmedetomidine outlasts the sevoflurane by hours, so
+  //    sedation stays high while the picture turns into spindles.
+  assert.ok(nearlyAwake.detail.ceGaba < 0.1, 'the volatile has washed out');
+  assert.ok(nearlyAwake.detail.sedation > 0.7, 'but the alpha-2 agonist has not');
+  assert.ok(nearlyAwake.spindle > 0.7 && nearlyAwake.spindle > emerging.spindle);
   assert.ok(nearlyAwake.emg > maintenance.emg);
-  assert.ok(nearlyAwake.blink > maintenance.blink);
+  // blinks do not come back while sedation is still this deep, which is what
+  // the drug is for: a patient who is calm rather than one who is awake
+  assert.ok(nearlyAwake.blink < 0.2);
 
   // 4. Dexmedetomidine outlasts the sevoflurane, so the trace becomes more
   //    spindly on the way out, not less. This is the trap the case is for:
@@ -424,4 +430,32 @@ test('bad input is rejected rather than silently ignored', () => {
     () => createPharmacodynamics({ events: [{ kind: 'sneeze', t: 0 }] }).at(10),
     /unknown event/
   );
+});
+
+test('an infusion reaches its plateau in minutes, not half-lives', () => {
+  const dex = createPharmacodynamics({
+    doses: [{ drug: 'dexmedetomidine', kind: 'infusion', t: 0, rate: 0.7 }]
+  });
+  const ce = (t) => dex.at(t).detail.ce.Dexmedetomidine;
+  // the reference rate still means ce = 1, and now it gets there inside a case
+  assert.ok(Math.abs(ce(20000) - 1) < 0.02, `steady state ${ce(20000).toFixed(3)}`);
+  assert.ok(ce(900) > 0.6, `15 min in: ${ce(900).toFixed(3)}`);
+  assert.ok(ce(1800) > 0.85, `30 min in: ${ce(1800).toFixed(3)}`);
+  assert.ok(ce(60) < ce(300) && ce(300) < ce(900), 'wash-in is monotone');
+
+  // a load gets there sooner, as it is meant to
+  const loaded = createPharmacodynamics({
+    doses: [
+      { drug: 'dexmedetomidine', kind: 'bolus', t: 0, dose: 1 },
+      { drug: 'dexmedetomidine', kind: 'infusion', t: 0, rate: 0.7 }
+    ]
+  });
+  assert.ok(loaded.at(600).detail.ce.Dexmedetomidine > ce(600) * 1.5);
+
+  // washout is still governed by the elimination half-life, not by the load
+  const stopped = createPharmacodynamics({
+    doses: [{ drug: 'dexmedetomidine', kind: 'infusion', t: 0, until: 1800, rate: 0.7 }]
+  });
+  const after = stopped.at(1800 + 100 * 60).detail.ce.Dexmedetomidine ?? 0;
+  assert.ok(after > 0.3 && after < 0.7, `one half-life later: ${after.toFixed(3)}`);
 });

@@ -25,11 +25,16 @@ JavaScript modules from `file://`. Any static host, such as GitHub Pages, does.
 
 - Four frontal channels (L1, R1, L2, R2), left and right spectrograms, asymmetry,
   spectral edge, EMG, suppression ratio and artifact.
+- Drugs, age and events, with an editable bolus and an editable infusion rate per
+  intravenous drug. Changing the rate of a running infusion redials the pump.
 - States: awake, induction, surgical depth, burst suppression and emergence.
   Each is reached gradually, or at once with "Jump to it". Choosing a state resets
   the wave sliders and switches all waves on.
 - The trace split into slow, delta, theta, alpha, beta and gamma waves, with
   amplitude and frequency sliders. The rows add up to the trace exactly.
+- A suppression slider beside them. Suppression is a gate on the whole signal,
+  not a wave, so no amount of slow delta produces it: it is what makes the black
+  columns and the suppression ratio.
 - A live power spectrum, with a curve you can keep for comparison.
 
 Every number and both spectrograms are measured from the generated samples.
