@@ -115,7 +115,8 @@ export const INSTRUCTIONS = [
     ['Quiz', 'Replaces each name with <b>What is this?</b> Decide, then click the label to see the name. Uncheck and check <b>Quiz</b> to hide the names again.'],
   ])}
       <p>The quiz needs <b>Mark them</b> checked too. Markers are measured from the
-        signal, so they can be wrong.</p>`,
+        signal, so they can be wrong. For example, blinks can set off <b>Bursts</b> while
+        awake.</p>`,
   },
   {
     title: 'Drugs, age and events',
