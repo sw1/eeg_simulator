@@ -1,9 +1,142 @@
-// named examples for "Show me" buttons in the guide tabs. none exist yet.
+// named examples for the "Show me" buttons in the guide tabs.
 //
 // an example is a function of the app controls that main.js passes in:
 //   EXAMPLES['deep-propofol'] = ({ sim, waves, casePanel, chooseState, setMode }) => { ... }
 // and any button with data-example="deep-propofol" runs it.
-export const EXAMPLES = {};
+//
+// each one leaves the simulator in a state that already shows the pattern, so
+// it advances the clock far enough for the spectrogram to have filled and for
+// any wash-in to have happened. none of them reads the model: they order the
+// same things a resident would order from the panel.
+
+const SETTLE_S = 150; // long enough to fill the index's and SR's own windows
+
+/** the age slider is the panel's own control, so drive it, not the field */
+function setAge(casePanel, years) {
+  const input = globalThis.document?.getElementById('age');
+  if (input) {
+    input.value = String(years);
+    input.dispatchEvent(new Event('input'));
+    return;
+  }
+  casePanel.ageYears = years;
+  casePanel.rebuild();
+}
+
+function setSensitive(casePanel, on) {
+  const box = globalThis.document?.getElementById('sensitive');
+  if (box && box.checked !== on) {
+    box.checked = on;
+    box.dispatchEvent(new Event('change'));
+  }
+}
+
+/**
+ * start an infusion through the panel, so the pump shows as running and the
+ * plateau load is given. The panel's Infuse button is found by its own label;
+ * without a DOM the pressed state is simply not drawn anywhere.
+ */
+function infuse(casePanel, drug, label, rate, unit) {
+  if (casePanel.running.has(drug)) return;
+  const button = globalThis.document?.querySelector(`[aria-label="${label} infusion on or off"]`)
+    ?? { setAttribute() {} };
+  casePanel.toggleInfusion(drug, rate, unit, button);
+}
+
+/** an empty case at a chosen age: the starting point for every drug example */
+function freshCase({ casePanel, setMode }, ageYears, sensitive = false) {
+  setMode(true);
+  casePanel.reset();
+  setSensitive(casePanel, sensitive);
+  setAge(casePanel, ageYears);
+}
+
+export const EXAMPLES = {
+  // a plain surgical-depth screen: alpha on slow delta, nothing else going on
+  'surgical-alpha': ({ sim, chooseState }) => {
+    chooseState('surgical');
+    sim.advance(SETTLE_S);
+  },
+
+  // slow and delta all the way up: the spectrogram reddens at the bottom, the
+  // index falls, and the suppression ratio stays at zero
+  'more-delta': ({ sim, waves, chooseState }) => {
+    chooseState('surgical');
+    sim.advance(SETTLE_S);
+    sim.overrides.slow = { amp: 34 };
+    sim.overrides.delta = { amp: 28 };
+    waves.sync();
+    sim.advance(90);
+  },
+
+  // the same depth of index reached the other way: the gate, with ordinary
+  // wave amplitudes, which is what puts black columns on the spectrogram
+  'suppression-gate': ({ sim, waves, chooseState }) => {
+    chooseState('surgical');
+    sim.advance(60);
+    sim.scalars.suppression = 0.5;
+    waves.sync();
+    sim.advance(SETTLE_S);
+  },
+
+  emergence: ({ sim, chooseState }) => {
+    chooseState('surgical');
+    sim.advance(120);
+    chooseState('emergence');
+    sim.advance(120); // part way through, so the drift is still happening
+  },
+
+  // ketamine as the anaesthetic: unconscious by the model's own sedation
+  // score, index in the eighties. Measured at 86 against 36 for propofol at
+  // surgical depth, which is the trap this is here to show.
+  'ketamine-reads-high': (controls) => {
+    const { sim, casePanel } = controls;
+    freshCase(controls, 50);
+    casePanel.giveBolus('ketamine', 1.5, 'mg/kg');
+    infuse(casePanel, 'ketamine', 'Ketamine', 25, 'µg/kg/min');
+    sim.advance(660);
+  },
+
+  // the same patient on a hypnotic instead, for the comparison that matters:
+  // deeply anaesthetised on both, index 50 points apart
+  'propofol-for-comparison': (controls) => {
+    const { sim, casePanel } = controls;
+    freshCase(controls, 50);
+    casePanel.giveBolus('propofol', 1.65, 'mg/kg');
+    infuse(casePanel, 'propofol', 'Propofol', 100, 'µg/kg/min');
+    sim.advance(660);
+  },
+
+  // a load and an infusion, nothing else, so the spindles stand alone
+  'dexmed-spindles': (controls) => {
+    const { sim, casePanel } = controls;
+    freshCase(controls, 50);
+    casePanel.giveBolus('dexmedetomidine', 1, 'µg/kg', 10); // loaded over 10 min
+    infuse(casePanel, 'dexmedetomidine', 'Dexmedetomidine', 0.7, 'µg/kg/h');
+    sim.advance(900);
+  },
+
+  // Morisson 2026's suppressing quarter: an ordinary dose, a sensitive brain
+  'elderly-sensitive-induction': (controls) => {
+    const { sim, casePanel } = controls;
+    freshCase(controls, 75, true);
+    casePanel.giveBolus('propofol', 1.3, 'mg/kg');
+    casePanel.addEvent('laryngoscopy', 'Laryngoscopy');
+    sim.advance(180);
+  },
+
+  // the case the drug model was built for: three signatures on an aged brain
+  'ninety-year-old': (controls) => {
+    const { sim, casePanel } = controls;
+    freshCase(controls, 90);
+    casePanel.setInhaled('sevoflurane', 1.4);
+    infuse(casePanel, 'dexmedetomidine', 'Dexmedetomidine', 0.7, 'µg/kg/h');
+    sim.advance(600);
+    casePanel.giveBolus('ketamine', 0.5, 'mg/kg');
+    casePanel.addEvent('incision', 'Incision');
+    sim.advance(240);
+  },
+};
 
 /**
  * build the function a "Show me" button calls.
