@@ -23,8 +23,15 @@ const IV = [
     rate: 0.7, rateUnit: 'µg/kg/h', rateMin: 0, rateMax: 1.5, rateStep: 0.1,
   },
   {
+    // the old range ran to 5 µg/kg/min, which is 21 mg an hour in a 70 kg
+    // adult: it was built around a reference rate that meant the high-dose
+    // cardiac exposure, not a clinical one
     key: 'fentanyl', bolus: 2, unit: 'µg/kg',
-    rate: 1, rateUnit: 'µg/kg/min', rateMin: 0, rateMax: 5, rateStep: 0.5,
+    rate: 0.03, rateUnit: 'µg/kg/min', rateMin: 0, rateMax: 0.1, rateStep: 0.01,
+  },
+  {
+    key: 'remifentanil', bolus: 1, unit: 'µg/kg',
+    rate: 0.25, rateUnit: 'µg/kg/min', rateMin: 0, rateMax: 1, rateStep: 0.05,
   },
 ];
 

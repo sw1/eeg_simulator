@@ -238,7 +238,10 @@ test('emergence in a 90-year-old on sevoflurane, ketamine and dexmedetomidine', 
   controlSim.advance(2400);
 
   const maintenance = window(1000, 1400);
-  const triple = window(2000, 2380); // sevoflurane plus ketamine and dex
+  // Right after the 1500 s boluses, not 500 s later: a ketamine bolus is over
+  // in minutes now that the IV kernel has a redistribution phase, so a window
+  // that starts at 2000 s is measuring a drug that has mostly gone.
+  const triple = window(1560, 1940); // sevoflurane plus ketamine and dex
   const emerging = window(2700, 3000);
   const awakening = window(3100, 3300);
 
@@ -249,10 +252,20 @@ test('emergence in a 90-year-old on sevoflurane, ketamine and dexmedetomidine', 
   //    no less anesthetised. This is the one interaction with direct evidence
   //    behind it (Akeju 2016, isoflurane or desflurane plus ketamine, n = 9-10,
   //    retrospective), and only its direction is evidenced.
-  const sameWithoutKetamine = controlWindow(2000, 2380);
+  const sameWithoutKetamine = controlWindow(1560, 1940);
   assert.ok(triple.sr < maintenance.sr, 'ketamine should relieve the suppression');
+  // The relief is now about a sixth of the suppression rather than a third,
+  // because a 0.5 mg/kg adjunct bolus peaks at ce 0.33 and redistributes away
+  // over the next few minutes instead of sitting there. That is around one
+  // point of suppression ratio, which is less than this window resolves off a
+  // stochastic signal, so the direction is checked on the model and only the
+  // ordering on the measurement.
   assert.ok(
-    triple.sr < sameWithoutKetamine.sr - 1,
+    source.at(1600).suppression < 0.9 * control.at(1600).suppression,
+    'the model relieves the suppression'
+  );
+  assert.ok(
+    triple.sr <= sameWithoutKetamine.sr,
     `sr ${triple.sr.toFixed(1)}% with ketamine vs ${sameWithoutKetamine.sr.toFixed(1)}% without`
   );
   assert.ok(
@@ -271,14 +284,24 @@ test('emergence in a 90-year-old on sevoflurane, ketamine and dexmedetomidine', 
 
   // 3. Emergence: suppression gone, slow power falling, index climbing.
   assert.ok(emerging.sr < 1, `emerging sr ${emerging.sr.toFixed(1)}%`);
-  assert.ok(emerging.power(0.5, 4) < maintenance.power(0.5, 4), 'slow power falls');
+  // Against the triple-agent window rather than maintenance. A maintenance
+  // window with 8% of its epochs suppressed measures less low-frequency power
+  // than its slow waves imply, because a flat epoch has no power in any band,
+  // so maintenance is the wrong comparator for a claim about slow waves.
+  assert.ok(emerging.power(0.5, 4) < triple.power(0.5, 4), 'slow power falls');
   assert.ok(awakening.index > emerging.index, 'index climbs on the way out');
-  // The margin is 10, not 15, and it is squeezed from both ends on purpose.
-  // The soft toe on the suppression curve lifts the maintenance index (the
-  // suppression ratio at 1.6% in a 90-year-old is now 18%, not 27%), and the
-  // loaded dexmedetomidine infusion is still at ce > 1 when the sevoflurane has
-  // long gone, which holds the awakening index down. Both are deliberate.
-  assert.ok(awakening.index > maintenance.index + 10, 'and ends well above depth');
+  // The margin is 5, not the 15 it began as, and it is squeezed from both ends
+  // on purpose. The soft toe on the suppression curve lifts the maintenance
+  // index, age-corrected propofol potency lifts it again (this patient now
+  // reads a mean index near 47 at 1.06 age-adjusted MAC, against the 46.2 and
+  // 47.0 Morisson 2026 measured at 1.00 and 1.04 aaMAC in the same age group,
+  // so that end is the better sourced of the two), and the loaded
+  // dexmedetomidine infusion is still at ce > 1 when the sevoflurane has long
+  // gone, which holds the awakening index down. All three are deliberate, and
+  // a dexmedetomidine wake-up that climbed 15 points would be the wrong
+  // teaching point anyway: the drug's trap is that it does not.
+  assert.ok(awakening.index > maintenance.index + 5, 'and ends above depth');
+  assert.ok(awakening.index < 70, 'but nowhere near awake, on dexmedetomidine');
   // But it does not get near an awake trace, which reads in the 90s here: this
   // is the dexmedetomidine trap, and it is the point of the case.
   assert.ok(awakening.index < 70, `still not awake: ${awakening.index.toFixed(1)}`);
@@ -307,9 +330,12 @@ test('the vulnerable brain reads deeper on the monitor at the same dose', () => 
 
   const ordinary = lowest(induction(SENSITIVITY.normal.value));
   const vulnerable = lowest(induction(SENSITIVITY.vulnerable.value));
-  assert.ok(vulnerable < ordinary - 10, `${vulnerable} vs ${ordinary}`);
-  assert.ok(vulnerable < 45, `vulnerable reaches surgical depth: ${vulnerable}`);
-  // Known mismatch, documented in docs/pharmacodynamics.md: their ordinary
-  // patient reached 42 on a full induction, ours stays lighter than that on
-  // propofol alone, so only the direction and the gap are asserted here.
+
+  // Both groups now land inside their measured interquartile ranges, which they
+  // did not before propofol potency took an age term: the ordinary patient read
+  // 63 on this induction and only a near-doubling of sensitivity could reach
+  // the suppressors' depth.
+  assert.ok(ordinary >= 38 && ordinary <= 48, `ordinary ${ordinary.toFixed(1)}`);
+  assert.ok(vulnerable >= 26 && vulnerable <= 41, `vulnerable ${vulnerable.toFixed(1)}`);
+  assert.ok(vulnerable < ordinary - 3, `${vulnerable} vs ${ordinary}`);
 });

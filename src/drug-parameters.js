@@ -66,6 +66,10 @@ export const AWAKE_BASELINE = {
  *               Clinically an infusion is loaded, and this is the plateau
  *               principle in one number: the gap to steady state closes over
  *               roughly this many minutes. Washout still follows tHalfElim.
+ *   tHalfRedist fast disposition half-life, minutes, for an IV drug whose bolus
+ *               is ended by redistribution rather than metabolism. Optional; a
+ *               drug without it keeps one exponential.
+ *   fracRedist  the fraction of a bolus that leaves by that fast phase.
  *   tHalfElim   effect-site decay half-life, minutes: how fast ce falls after
  *               a bolus. Lumps redistribution and elimination into one
  *               exponential, which is wrong in detail but right in direction.
@@ -75,6 +79,11 @@ export const AWAKE_BASELINE = {
  *
  * bands         dB of power change at ce = 1, relative to awake
  * alphaFreq     where this drug puts the alpha/spindle peak, Hz
+ * eegRefMultiple  opioids only: how many reference exposures it takes for the
+ *               tabulated band effects to apply. An opioid's analgesia and its
+ *               EEG signature are three orders of dose apart, so refBolus and
+ *               refRate are set to the clinical analgesic dose and this says
+ *               how far above that the slow-delta picture lives.
  * suppressant   does this drug produce burst suppression at all
  * gabaergic     does ketamine's measured antagonism of the alpha/slow/theta
  *               pattern apply to it
@@ -84,10 +93,19 @@ export const DRUGS = {
     label: 'Propofol',
     kinetics: {
       kind: 'iv',
-      refBolus: 2.0, // mg/kg
+      // The bolus that peaks at ce = 1, i.e. at reference general anesthesia,
+      // in a 50-year-old. It was 2.0 mg/kg, which left an ordinary elderly
+      // induction of 1.3 mg/kg peaking at 0.65 and reading an index in the
+      // sixties where Morisson 2026 measured a lowest BIS of 42. With
+      // PATIENT.hypnoticPotencyLog10PerYear now carrying the age effect, 1.65
+      // is the value at which 2.2 mg/kg in a young adult and 1.3 mg/kg at
+      // 75 yr both land at reference depth. src: assumption.
+      refBolus: 1.65, // mg/kg
       refRate: 100, // µg/kg/min
       loadOverMin: { value: 10, src: 'assumption' },
       tHalfElim: { value: 12, src: 'assumption' },
+      tHalfRedist: { value: 2.0, src: 'assumption' },
+      fracRedist: { value: 0.85, src: 'assumption' },
       tHalfKe0: { value: 1.7, src: 'assumption' }
     },
     // Akeju 2014 Anesthesiology: propofol maintenance alpha peak 10.3 ± 1.1 Hz,
@@ -198,6 +216,8 @@ export const DRUGS = {
       refRate: 20, // µg/kg/min
       loadOverMin: { value: 10, src: 'assumption' },
       tHalfElim: { value: 14, src: 'assumption' },
+      tHalfRedist: { value: 3, src: 'assumption' },
+      fracRedist: { value: 0.6, src: 'assumption' },
       tHalfKe0: { value: 1.0, src: 'assumption' }
     },
     // Akeju 2016 Clin Neurophysiol, n = 12, full text read. Peak median power
@@ -241,6 +261,8 @@ export const DRUGS = {
       refRate: 0.7, // µg/kg/h, the maintenance rate Akeju 2014 used
       loadOverMin: { value: 15, src: 'assumption' },
       tHalfElim: { value: 100, src: 'assumption' },
+      tHalfRedist: { value: 6, src: 'assumption' },
+      fracRedist: { value: 0.5, src: 'assumption' },
       tHalfKe0: { value: 8, src: 'assumption' }
     },
     // Akeju 2014 Anesthesiology, n = 9 dexmedetomidine vs n = 8 propofol,
@@ -281,19 +303,28 @@ export const DRUGS = {
     label: 'Fentanyl',
     kinetics: {
       kind: 'iv',
-      refBolus: 30, // µg/kg: the high-dose cardiac range Sebel 1981 studied
-      refRate: 0.5, // µg/kg/min
+      // An ordinary intraoperative bolus and rate. These were 30 µg/kg and
+      // 0.5 µg/kg/min, the high-dose cardiac exposure Sebel 1981 studied, so
+      // ce = 1 meant a dose nobody gives and an ordinary one blunted nothing.
+      // The EEG signature still belongs to that high exposure; see
+      // eegRefMultiple below.
+      refBolus: 2, // µg/kg
+      refRate: 0.03, // µg/kg/min
       loadOverMin: { value: 10, src: 'assumption' },
       tHalfElim: { value: 30, src: 'assumption' },
+      tHalfRedist: { value: 3, src: 'assumption' },
+      fracRedist: { value: 0.7, src: 'assumption' },
       tHalfKe0: { value: 5, src: 'assumption' }
     },
     // Sebel 1981 Anesthesiology, n = 39, abstract only: fentanyl 30-70 µg/kg
     // during cardiac surgery gives "high-voltage slow delta waves", with no
     // awareness and no report of burst suppression. Nitrous oxide did not
     // change the EEG response to fentanyl.
-    // Note that ce = 1 here means 30 µg/kg, far above a normal 1-3 µg/kg
-    // intraoperative dose, so an ordinary opioid dose moves these bands very
-    // little. That is the intended behaviour.
+    // These are the bands of that 30 µg/kg exposure, which is eegRefMultiple
+    // times the 2 µg/kg reference dose, so an ordinary intraoperative bolus
+    // moves them very little. That is the intended behaviour, and it is now
+    // separate from the blunting of a noxious stimulus, which an ordinary dose
+    // does do.
     bands: {
       slow: { value: 8.0, src: 'opinion' },
       delta: { value: 9.0, src: 'measured' },
@@ -304,6 +335,8 @@ export const DRUGS = {
     },
     alphaFreq: { value: 9.0, src: 'assumption' },
     spindle: { value: 0.0, src: 'assumption' },
+    /** 30 µg/kg, Sebel 1981's exposure, over the 2 µg/kg reference dose. */
+    eegRefMultiple: { value: 15, src: 'measured' },
     suppressant: false,
     gabaergic: false,
     opioid: true
@@ -316,6 +349,9 @@ export const DRUGS = {
       refBolus: 1.0, // µg/kg
       refRate: 0.25, // µg/kg/min
       loadOverMin: { value: 5, src: 'assumption' },
+      // No redistribution phase: plasma esterases clear remifentanil as fast as
+      // redistribution would, which is the whole point of the drug, so one
+      // 4 min exponential already behaves like the fast phase of the others.
       tHalfElim: { value: 4, src: 'assumption' },
       tHalfKe0: { value: 1.2, src: 'assumption' }
     },
@@ -323,16 +359,31 @@ export const DRUGS = {
     // sevoflurane C50 for spectral edge by 80% and cut E_MIN by 80%, but did
     // not change the sevoflurane C50 derived from BIS. So the main modelled
     // action is antinociception, not a band signature of its own.
+    //
+    // The high-dose signature is fentanyl's, because what little is published
+    // is a class effect of mu agonism rather than anything specific to one
+    // molecule, and the two are roughly equipotent per microgram. The whole
+    // table used to be dead code: pharmacodynamics.js applied fentanyl's bands
+    // to every opioid, which with a reference dose of 1 µg/kg gave an ordinary
+    // remifentanil bolus the EEG of a 30 µg/kg fentanyl load and dropped the
+    // index into the sixties on remifentanil alone. Direction and rough size
+    // from Sebel 1981; equipotency is an assumption.
     bands: {
-      slow: { value: 3.0, src: 'assumption' },
-      delta: { value: 3.0, src: 'assumption' },
-      theta: { value: 1.0, src: 'assumption' },
-      alpha: { value: -1.0, src: 'assumption' },
-      beta: { value: -3.0, src: 'assumption' },
-      gamma: { value: -3.0, src: 'assumption' }
+      slow: { value: 8.0, src: 'opinion' },
+      delta: { value: 9.0, src: 'measured' },
+      theta: { value: 2.0, src: 'assumption' },
+      alpha: { value: -2.0, src: 'assumption' },
+      beta: { value: -6.0, src: 'measured' },
+      gamma: { value: -6.0, src: 'assumption' }
     },
     alphaFreq: { value: 9.5, src: 'assumption' },
     spindle: { value: 0.0, src: 'assumption' },
+    /**
+     * 15 µg/kg over the 1 µg/kg reference dose. Taken as fentanyl's 30 over 2,
+     * on the same equipotency assumption as the bands; no study gives the EEG
+     * of a remifentanil dose that large, and nobody boluses one.
+     */
+    eegRefMultiple: { value: 15, src: 'assumption' },
     suppressant: false,
     gabaergic: false,
     opioid: true
@@ -426,6 +477,30 @@ export const PATIENT = {
   suppressionThresholdDropPerYear: { value: 0.0085, src: 'assumption' },
 
   /**
+   * The same milligram per kilogram goes deeper in an old brain, so a given
+   * dose is worth more effect-site exposure with age. This is the axis the
+   * model was missing: age changed amplitude and the suppression threshold but
+   * not potency, so a weight-based induction read the same depth at 30 and 90.
+   *
+   * The anchor is dosing practice rather than a measured Ce50 ratio: an
+   * induction bolus is 2 to 2.5 mg/kg of propofol in a young adult and 1 to
+   * 1.5 mg/kg over 70, which is a factor of about 1.7 for the same effect, and
+   * Morisson 2026's 1.31 mg/kg in a cohort of median age 76 reached a lowest
+   * BIS of 42 (38-48). The rate below is set so that both of those hold at
+   * once: it is 1.44 at 75 yr and 1.73 at 90 yr against the 50-year-old
+   * reference. Hence assumption. Elderly propofol pharmacokinetics (smaller
+   * central volume, Schnider 1998; Schüttler and Ihmsen 2000, both from memory
+   * of the standard account rather than read here) say the direction is real
+   * and partly kinetic rather than purely pharmacodynamic, which this single
+   * potency term does not separate.
+   *
+   * Applied only to the IV GABAergic hypnotics. An inhaled agent's dialled
+   * percentage already becomes age-adjusted MAC in endTidalToMac, so applying
+   * this to it as well would count the same correction twice.
+   */
+  hypnoticPotencyLog10PerYear: { value: 0.0057, src: 'assumption' },
+
+  /**
    * Age-adjusted MAC. Nickalls and Mapleson 2003 BJA (abstract only) give
    * age-related iso-MAC charts for isoflurane, sevoflurane and desflurane
    * across 5-95 yr, built on Mapleson's 1996 meta-analysis; their worked
@@ -481,8 +556,15 @@ export const AROUSAL = {
     beta: { value: 4.0, src: 'assumption' },
     gamma: { value: 4.0, src: 'assumption' }
   },
-  /** Stimulus is multiplied by exp(-k * opioidEffect). */
-  opioidBlunting: { value: 1.6, src: 'assumption' },
+  /**
+   * Stimulus is multiplied by exp(-k * opioidEffect). Lowered from 1.6 when the
+   * opioid reference doses became clinical ones: an ordinary 2 µg/kg of
+   * fentanyl now reaches ce = 1, where 1.6 would have blunted four fifths of a
+   * laryngoscopy. At 0.9 it blunts about three fifths, which is nearer what an
+   * induction dose does. Before this change no clinical opioid dose blunted
+   * anything, because ce = 1 meant 30 µg/kg.
+   */
+  opioidBlunting: { value: 0.9, src: 'assumption' },
   /** Stimulus also lifts the suppression threshold: bursts return. */
   suppressionRelief: { value: 0.6, src: 'assumption' },
   emgGain: { value: 0.6, src: 'assumption' }
@@ -539,24 +621,32 @@ export const SUPPRESSION = {
  * 34 (26-41) against 42 (38-48), P < 0.001, and over the case spent 28 (5-71)
  * min with SR > 0 against 1 (0-4) min at comparable age-adjusted MAC.
  *
- * Two things make this a separate axis from age rather than more of it:
- *  - Age did not differ between the groups (75 [73-80] vs 76 [73-80],
- *    P = 0.585). Above 70, age no longer discriminates; the variation is
- *    between patients.
- *  - Our age term alone cannot reach the observed behaviour at all. Propofol's
- *    refBolus is 2.0 mg/kg and the bolus kernel peaks at exactly ce = 1, so
- *    1.3 mg/kg peaks at ce 0.65, while the threshold is 1.14 at age 75 and 1.01
- *    at 90. Without this multiplier a standard induction cannot suppress at any
- *    age, where the paper sees it in one patient in four.
+ * This is a separate axis from age because age did not differ between the
+ * groups (75 [73-80] vs 76 [73-80], P = 0.585). Above 70, age no longer
+ * discriminates; the variation is between patients.
  *
  * That the phenotype exists and roughly how deep it goes is measured. The
  * multiplier itself is an assumption, tuned by driving the real signal chain: a
- * 1.3 mg/kg propofol induction in a 75-year-old then reaches a measured index of
- * 35 against the paper's lowest BIS of 34, and suppresses for a while at a mean
- * ratio of 2.5% against their mean SR of 2.1% and max of 2.6%, while an ordinary
- * patient of the same age does not suppress at all. What does not match is the
- * duration: ours runs about 3 min against their median 48 s, because one
- * effect compartment with a 12 min half-life has no redistribution to end it.
+ * 1.3 mg/kg propofol induction in a 75-year-old then reaches a measured index
+ * of 34, exactly their suppressors' lowest BIS, with a mean suppression ratio
+ * of 0.9% and a maximum of 5.9% against their mean of 2.1% (0.0-9.2) and
+ * maximum of 2.6% (0.0-17.5), while an ordinary patient of the same age reads
+ * 39 to 42 against their non-suppressors' 42 (38-48), and does not suppress at
+ * all.
+ *
+ * It was 1.9 when the model had no age term on hypnotic potency, because the
+ * multiplier was doing that job as well: an ordinary 75-year-old then read 63
+ * on this induction instead of 42, so only a near-doubling could suppress
+ * anyone. With PATIENT.hypnoticPotencyLog10PerYear carrying the age effect,
+ * what is left for this axis is 15%, which is also a more plausible amount of
+ * between-patient variation than 90%.
+ *
+ * What still does not match is the duration. The suppression lasts about 166 s
+ * here against their median of 48 s (0-104), which is above the quartile
+ * although inside the range their maxima imply. Redistribution shortened it
+ * from five minutes, and the rest is the toe of the dose-response curve: the
+ * exposure stays just over the threshold for as long as the bolus is near its
+ * peak, and nothing in a one-compartment effect site makes that tip sharper.
  *
  * Nothing published gives a sensitivity distribution, so `vulnerable` is one
  * representative patient, not a quartile of the population. The multiplier is
@@ -566,7 +656,7 @@ export const SUPPRESSION = {
  */
 export const SENSITIVITY = {
   normal: { value: 1.0, src: 'measured' },
-  vulnerable: { value: 1.9, src: 'assumption' }
+  vulnerable: { value: 1.15, src: 'assumption' }
 };
 
 /**
