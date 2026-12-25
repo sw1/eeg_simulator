@@ -1,0 +1,326 @@
+// The Teaching guide tab, written as data so it can be checked by tests and
+// rendered without innerHTML. Nothing here reads the model at run time, so any
+// number quoted below is a number somebody has to keep in step with the code;
+// the ones that matter are asserted in test/guide-content.test.js.
+//
+// Honesty rules this text follows, and should keep following:
+//   - say which drug effects are measured, which are opinion and which are
+//     assumed, and do not round the share of measured parameters up;
+//   - cite only what has actually been read, and say when only the abstract
+//     was read;
+//   - state the known mismatches with the literature rather than hide them.
+// The provenance of every parameter is in docs/pharmacodynamics.md, which is
+// the authority; this page summarises it.
+
+const PHARM = 'https://github.com/sw1/eeg_simulator/blob/main/docs/pharmacodynamics.md';
+
+export const GUIDE = [
+  {
+    id: 'purpose',
+    title: 'What this simulator is for',
+    blocks: [
+      { p: 'This is a caricature of an intraoperative EEG monitor, built so that a resident can change one thing at a time and watch what happens. A real case gives you a drug, an age, a surgeon and a patient all at once, and the spectrogram you end up looking at is the sum of them. Here you can hold everything still, add slow waves on their own, take the alpha away, age the same patient from 30 to 90, or give ketamine on top of a volatile and see which way each number moves.' },
+      { p: 'Two habits are worth taking away from it. The first is to read the raw trace and the spectrogram rather than the index alone. The second is to know what the index is made of, so that when it disagrees with the trace you can say why.' },
+      { p: '**It is not a patient, and it is not a monitor.** The waveform is synthesised from a handful of band-limited oscillators, the index is a formula written for this project, and most of the drug parameters are assumptions. Treat every number on the screen as a teaching illustration, and nothing on this page as a clinical recommendation.' },
+      { note: 'No patient data of any kind went into this. Every parameter comes from published group averages, from a standard clinical reference value, or from a modelling choice someone made and labelled as one.' },
+    ],
+  },
+  {
+    id: 'signal',
+    title: 'How the signal is made, measured and scored',
+    blocks: [
+      { p: 'Knowing the chain matters, because almost every teaching point on this page is really a point about one of its links.' },
+      {
+        ordered: [
+          '**A patient state becomes parameters.** A preset state, or a case built from drugs, age and events, produces one object per instant: an amplitude, a centre frequency and a bandwidth for each of six bands, plus background noise, spindling, suppression, muscle activity, blinks and left-right asymmetry.',
+          '**Parameters become samples.** Each band is a narrow-band random process, not a sine wave, so it wanders in amplitude and phase the way real rhythms do. The four channels share a state but get their own noise. Sampling is 250 Hz.',
+          '**Samples become numbers.** Every 1.2 s the last 4 s of each channel goes through a multitaper spectrum. Left is L1 and L2 averaged, right is R1 and R2, and the spectrogram, the spectral edge, the suppression ratio, the asymmetry, the EMG and the index all come from there.',
+        ],
+      },
+      { p: 'The important consequence is that **nothing on the monitor is read back from the settings**. If you mute the alpha wave with its checkbox, the index does not know that you did; it only sees a signal with no alpha in it, and it moves the way a real index would. That is the whole reason the chain is built this way, and it is what makes the index possible to fool.' },
+      { sub: 'The index, and why it is not PSi' },
+      { p: 'Masimo\'s Patient State Index is proprietary. Masimo describes it as a processed parameter related to anaesthetic effect that takes account of, among other things, power in several frequency bands, symmetry and synchronisation between regions, and inhibition of parts of the frontal cortex. None of that is published as an equation, so none of it is implemented here.' },
+      { p: 'What this simulator shows instead is a deliberately simple stand-in: the ratio of 20 to 45 Hz power to 0.5 to 14 Hz power in decibels, pushed through a logistic curve, taking the median of the last ten epochs, and multiplied by one minus the suppression ratio. The constants were hand-set so the awake preset reads above 80 and surgical depth reads in the twenties to forties, which is roughly where PSi sits clinically. It is labelled `PSi sim` on the screen for that reason.' },
+      { p: 'That stand-in is crude, and being crude is useful. A ratio of fast power to slow power is the honest core of what every depth index does, and most of the ways the real indices fail are already visible in it.' },
+      { sub: 'What the other numbers mean' },
+      {
+        table: {
+          head: ['Number', 'Here', 'On a SedLine'],
+          rows: [
+            ['SR', 'Share of the last 60 s spent flat, where flat is under 5 µV for at least 0.5 s', 'Suppression ratio, the share of time the frontal cortex is electrically suppressed, 0 to 100%'],
+            ['EMG', 'Root power from 50 to 110 Hz, where this signal has muscle and almost no simulated EEG', 'Detected muscle activity, 0 to 100%'],
+            ['ARTF', 'Share of recent epochs with a sample over 140 µV', 'How much non-cerebral and environmental noise is detected, 0 to 100%'],
+            ['SEFL, SEFR', '95% spectral edge of the left and right spectra, over 0.5 to 30 Hz', '95% spectral edge, drawn as a white line on each side of the DSA'],
+          ],
+        },
+      },
+      { note: 'Decibels here are relative to 1 µV²/Hz, so the default colour range of −15 to 20 dB is not the same scale as the monitor at your workstation. Compare bands within one spectrogram, not absolute colours between this and a real screen.' },
+    ],
+  },
+  {
+    id: 'monitor',
+    title: 'Reading the monitor',
+    blocks: [
+      { p: 'Work down the screen in the same order every time, and the index becomes the last thing you look at rather than the first.' },
+      {
+        ordered: [
+          '**The four traces.** Amplitude first: an awake frontal trace is small and busy, a surgical one is large and slow. Then look for anything that is not brain, which on a frontal montage mostly means blinks and frontalis muscle.',
+          '**The suppression ratio and the black columns.** Any suppression at all is a finding. It means the dose has gone past what unconsciousness needs, unless suppression is the goal.',
+          '**The spectrogram.** This is where the drug signature lives, and where a change of state shows up a minute before you would notice it in the sweep.',
+          '**The spectral edge and the asymmetry.** A falling edge means the power is moving down the spectrum. A persistent left-right difference is worth explaining, although in this simulator it only appears when you ask for it.',
+          '**The index, last.** Ask whether it agrees with the four things above. When it does not, the trace is usually right.',
+        ],
+      },
+      { p: 'The sweep speed and the amplitude scale are configurable, just as they are on the real device, and both change what you think you are seeing. A trace at 50 µV/mm looks flat whatever the patient is doing.' },
+      { example: 'surgical-alpha', label: 'Show me a surgical-depth screen' },
+    ],
+  },
+  {
+    id: 'spectrogram',
+    title: 'Reading the spectrogram',
+    blocks: [
+      { p: 'The spectrogram, or density spectral array, is a stack of power spectra laid side by side: time runs left to right, frequency runs up the left side and down the right, and colour is power in decibels. One column here is 1.2 s of signal. It is the single most useful thing on the screen, because a pattern that takes a paragraph to describe in the time domain is one shape in the frequency domain.' },
+      {
+        list: [
+          '**Awake.** Low, flat and diffuse, with power spread into beta and gamma, and white vertical streaks where blinks and muscle trip the artifact detector.',
+          '**Surgical depth on propofol or a volatile.** Two warm bands, a broad one under about 4 Hz and a narrow one near 10 Hz, with a cooler gap between them. Recognising that pair is most of the skill.',
+          '**Burst suppression.** Black columns interrupting the pattern, with the suppression ratio climbing behind them.',
+          '**Emergence.** The slow band fades, the alpha band drifts upward in frequency and thins out, and power returns above 13 Hz. Muscle comes back last.',
+        ],
+      },
+      { p: 'Two display settings change the picture rather than the patient. The decibel range sets how much of the dynamic range you can see at once: too narrow and everything saturates, too wide and the alpha band disappears into the background. The frequency ceiling decides whether you can see fast activity at all, which matters mostly for ketamine.' },
+      { p: 'The simulator also marks patterns on the sweep when you switch the labels on. Those markers are detected from the drawn signal, never from the drug you ordered, so they can be wrong in exactly the places a monitor would be wrong: muscle read as fast activity, a waxing alpha read as a spindle, a hand-muted band simply missing. The quiz setting hides each label until you click it, which is a better use of them than reading the answers.' },
+      { note: 'One of those markers was wrong for a different reason, and it is worth knowing what the fix was. The **Bursts** marker used to appear on an awake trace, because a rejected epoch and a suppressed epoch reached the detectors as the same flag, and a blink is a large enough transient to get an epoch rejected. A blink and a flat line are opposites, so anything that treats them alike will label one as the other. White columns on the spectrogram are rejected epochs; black columns are suppression.' },
+    ],
+  },
+  {
+    id: 'bands',
+    title: 'Bands, and how waves add up',
+    blocks: [
+      { p: 'The lower half of the Simulator tab shows one trace per band and their sum, which is exactly what the monitor is drawing. The rows add up to the trace, so anything you do to a row shows up in the sum, in the spectrum and in the index.' },
+      {
+        table: {
+          head: ['Band', 'Here', 'Clinically'],
+          rows: [
+            ['Slow', '0.1 to 1 Hz', 'Split out from delta because under anaesthesia the two do not behave alike'],
+            ['Delta', '1 to 4 Hz', 'Usually quoted as 0.5 to 4 Hz, as on the SedLine'],
+            ['Theta', '4 to 8 Hz', 'Fills the gap between the slow and alpha bands around 1 MAC of a volatile'],
+            ['Alpha', '8 to 13 Hz', 'The frontal alpha of a GABAergic anaesthetic sits near 10 Hz'],
+            ['Beta', '13 to 30 Hz', 'Awake and lightly sedated activity, and the disinhibition of early induction'],
+            ['Gamma', '30 to 45 Hz', 'Stops below mains frequency here; frontalis muscle overlaps it on a real patient'],
+          ],
+        },
+      },
+      { sub: 'Why more delta is not suppression' },
+      { p: 'This is the commonest confusion, and the simulator is built to settle it. Turn the delta and slow sliders all the way up. The trace becomes large and slow, the bottom of the spectrogram goes red, the spectral edge falls and the index drops. What does **not** happen is burst suppression: no black columns and a suppression ratio of zero.' },
+      { p: 'Suppression is not a wave. It is the whole signal switching off for stretches of a second or more, so it has no frequency content to put anywhere in the spectrum. It has its own slider next to the wave controls for exactly that reason, and the black columns on the spectrogram come from the detector finding a flat trace, not from any amount of power at low frequency.' },
+      { example: 'more-delta', label: 'Show me delta without suppression' },
+      { example: 'suppression-gate', label: 'Show me suppression without extra delta' },
+      {
+        question: 'Why does the index fall when you add slow waves, if the model never tells it that anything has changed?',
+        answer: 'Because the index is a ratio of fast power to slow power measured from the samples. Adding slow power lowers the ratio, so the curve moves, exactly as it would on a patient whose slow waves had increased. Nothing had to be told.',
+      },
+      {
+        question: 'If you mute the alpha row, the index rises. Is that the monitor being broken?',
+        answer: 'No, it is the monitor describing what is actually in front of it. A signal with no alpha and no change in fast power looks lighter by the ratio the index is built on. A real monitor behaves the same way when a filter, a montage or a drug removes a band.',
+      },
+    ],
+  },
+  {
+    id: 'states',
+    title: 'From awake to emergence',
+    blocks: [
+      { p: 'The preset states are hand-built pictures of the five points residents are asked to recognise. They are reached gradually, over the same sort of time a patient takes, or at once with "Jump to it". Picking a state resets the wave sliders and switches every band back on, so a state always shows itself honestly.' },
+      {
+        table: {
+          head: ['State', 'What to look for', 'Index here'],
+          rows: [
+            ['Awake', 'Small, fast, beta and gamma present, blinks and muscle marking the spectrogram', 'Above 80'],
+            ['Induction', 'Beta rises first, then large slow waves arrive and an alpha band forms, about 3 min', 'Falls from the eighties into the thirties'],
+            ['Surgical depth', 'Alpha near 10 Hz riding on slow delta, with a cool gap between them', 'Twenties to forties'],
+            ['Burst suppression', 'Bursts separated by flat stretches, black columns, SR climbing over the next minute', 'Scaled down by the suppression ratio'],
+            ['Emergence', 'Slow power falls, alpha drifts faster and fades into beta, muscle returns, about 4 min', 'Climbs back towards the awake range'],
+          ],
+        },
+      },
+      { p: 'The early beta rise at induction is worth watching for. It is disinhibition, not light anaesthesia, and it is the one moment where a rising index and a deepening patient go together.' },
+      { note: 'Emergence here is a reversal of the preset path, and its last step *is* the awake parameter set. So if you let emergence finish and then press Awake, nothing moves, because there is nowhere to move to. In a case built from drugs, emergence is not a state at all: it is what happens when you turn the vaporiser off, which is the right way round.' },
+      { example: 'emergence', label: 'Show me emergence' },
+    ],
+  },
+  {
+    id: 'suppression',
+    title: 'Burst suppression',
+    blocks: [
+      { p: 'Burst suppression is alternating high-voltage bursts and near-silence. It is a deeper state than unconsciousness needs, and on this screen it shows three ways at once: flat stretches in the trace, black columns on the spectrogram, and a suppression ratio above zero.' },
+      { p: 'What produces it is worth memorising as a list, because the exceptions are the teaching point. Propofol, the volatiles, barbiturates and etomidate do, more readily with age, along with hypothermia and low cerebral blood flow. Benzodiazepines, nitrous oxide, opioids, ketamine and dexmedetomidine do not, at any clinical dose. The model enforces that: no dose of ketamine, dexmedetomidine, an opioid or nitrous oxide in this simulator can produce a flat trace, and ketamine will partly relieve suppression that a hypnotic has caused.' },
+      { p: 'In the simulator, suppression gates the whole signal off and on in episodes, whose mean lengths are set by a target fraction of time suppressed, and that fraction comes from how far the GABAergic effect-site exposure sits above a threshold. The threshold falls with age and with the sensitivity setting, which is why the same dose suppresses an old brain and not a young one.' },
+      { sub: 'Where the model does not match the literature' },
+      { p: 'Morisson 2026, the one paper here that was read in full and that measured this directly, found post-induction suppression after an ordinary 1 to 1.5 mg/kg propofol induction in 61 of 239 patients over 70, and found it **shallow and brief**: a median of 48 s with SR above zero, interquartile range 0 to 104 s, mean SR 2.1%. After recalibration this simulator gets the depth about right but the duration wrong: suppression after an induction bolus lasts **a couple of minutes**, measured at 166 s in the run the parameter notes record and 122 s on another seed, against their median of 48 s. That is above their third quartile, although inside the range their maxima imply.' },
+      { p: 'The reason is structural rather than a tuning error. A one-compartment effect site with a redistribution phase gives a rounded peak, so exposure sits just over the threshold for as long as the bolus is near its peak, and nothing in the model makes that tip sharper. Adding redistribution brought it down from five minutes; the rest would need a different kinetic model.' },
+      { example: 'elderly-sensitive-induction', label: 'Show me a 75-year-old induction' },
+      {
+        question: 'A quarter of the patients over 70 in that study suppressed on the same weight-based dose as everyone else. Was it the older quarter?',
+        answer: 'No. Median age was 75 in the suppressors and 76 in the others, p = 0.585. Above 70, age stops discriminating and the variation is between patients, which is what the sensitivity checkbox in the case panel stands for. Across the whole lifespan age is still the stronger axis, and in this model it dominates by a wide margin.',
+      },
+    ],
+  },
+  {
+    id: 'drugs',
+    title: 'Drug signatures',
+    blocks: [
+      { p: 'Each drug has an effect-site model and a table of decibel changes per band, applied at a reference exposure. The patterns below are what you are meant to recognise. The provenance of every number is in [docs/pharmacodynamics.md](' + PHARM + '), and it is not flattering: **of the 54 parameters that set a band\'s response to a drug, 18 are measured, 3 are expert opinion and 33 are assumptions.** Over the whole parameter file, including kinetics, age, sensitivity and events, it is 27 measured, 11 opinion and 103 assumption. In other words a minority of this model is measured, held in place by a few anchors from papers.' },
+      { sub: 'Propofol and the volatiles' },
+      { p: 'A frontal alpha near 10 Hz on top of large slow waves, and burst suppression if you keep going. Propofol\'s alpha peak at 10.3 Hz and sevoflurane\'s at 9.2 Hz are measured, from a 30-patient comparison read in full. So is sevoflurane\'s extra theta, which is the filling-in between the two bands that you see around 1 MAC. The relative sizes of the slow and alpha bands are measured for propofol; most of the other band values, and all of the bandwidths, are assumptions. Isoflurane and desflurane are treated as sevoflurane with a different wash-in speed, which is defensible for the pattern and not for the detail.' },
+      { sub: 'Ketamine' },
+      { p: 'Beta and gamma activity, no frontal alpha, no suppression ever, and **an index that reads high in a patient who is unconscious**. The band figures here are the best-sourced in the model: slow and delta +3.9 dB, theta +5.4 dB, beta −5.7 dB, gamma +1.8 dB against an awake baseline, all measured in a 12-patient study read in full. With ketamine as the anaesthetic, this simulator measures an index of about 86 against 36 for propofol at surgical depth, with the model calling both patients unconscious.' },
+      { example: 'ketamine-reads-high', label: 'Show me ketamine as the anaesthetic' },
+      { example: 'propofol-for-comparison', label: 'Show me propofol at the same depth' },
+      { note: '**The adjunct dose does not behave this way here, and clinically it should.** Giving ketamine on top of a steady volatile *lowers* the simulated index, from about 52 to 37 at 2.6% sevoflurane, where a real processed index usually rises. The cause is visible in the table above: the measured gains sit in slow, delta and theta, which are the bottom of the index\'s ratio, beta is measured at −5.7 dB and takes 20 to 30 Hz with it, and gamma gains only 1.8 dB. So the ordering against propofol survives, and the adjunct effect does not. Treat the adjunct case in this simulator as wrong rather than as teaching.' },
+      { note: 'Ketamine\'s gamma is only about 2 dB above awake. What makes it striking on a spectrogram is not that gamma is high in absolute terms, but that it is high *compared with* propofol or a volatile, where gamma is far down. The transient gamma burst pattern in the first minutes after a bolus is larger than this and alternates roughly once a second; the simulator does not reproduce it, which is a real gap.' },
+      { sub: 'Dexmedetomidine' },
+      { p: 'Spindles on a slow background, like non-REM sleep, and **an index that reads low** in a patient who is more rousable than that number suggests. The spindle frequency near 13 Hz and the fraction of time spent spindling are measured; the sleep-like reading comes from a 10-volunteer pilot, abstract only, that found it promotes stage N3.' },
+      { note: 'The spindle *amplitude* is an assumption, and knowingly so. Taken literally, the two figures in the source papers put the dexmedetomidine spindle about 12 dB below propofol\'s alpha, which in this model would put it below the awake alpha and leave no visible hump at all. That contradicts every published dexmedetomidine spectrogram. The figures are not strictly comparable, since the dexmedetomidine subjects were sedated rather than at an anaesthetic depth, so the model follows the spectrograms: a clear hump, distinctly smaller than propofol\'s alpha. Only the frequency is tagged measured.' },
+      { p: 'The kinetics are worth a word. With a 100 min effect-site half-life, an unloaded infusion takes over eight hours to reach its own steady state, so every infusion in this simulator comes with the loading dose that brings the effect site to the infusion\'s plateau in about ten to fifteen minutes, which is how these infusions are actually started. Ordering the 1 µg/kg load as well, which the panel gives as ten minute-by-minute steps, runs deeper than the plateau, on purpose, as it does in a real patient.' },
+      { example: 'dexmed-spindles', label: 'Show me dexmedetomidine spindles' },
+      { sub: 'Opioids' },
+      { p: 'High-voltage slow delta at high dose, no alpha of their own, and no burst suppression at any dose. The important point is that **an opioid has two scales**. Antinociception is close to full at the ordinary doses you give, while the slow-delta EEG signature needs something like fifteen times that: the classic description comes from fentanyl 30 to 70 µg/kg in cardiac patients. So an ordinary fentanyl or remifentanil bolus in this simulator blunts a noxious stimulus and barely moves a band, which is the clinical picture. Modelling both actions on one scale was a bug in an earlier version, and it made an ordinary remifentanil bolus look like a cardiac induction dose.' },
+      { p: 'Both opioids share the same high-dose band table, on the assumption that what is published is a class effect of mu agonism and that the two are roughly equipotent per microgram. That equipotency is an assumption, not a measurement.' },
+      { sub: 'Nitrous oxide' },
+      { p: 'Treated as near-silent on the frontal bands: no alpha, no suppression, and no change to the EEG of a co-administered opioid, which is what the one study here that looked found. Every band value for it is an assumption.' },
+      {
+        question: 'A patient anaesthetised with ketamine has an index of 86. Is the anaesthetic too light?',
+        answer: 'Not necessarily, and the spectrogram is what tells you. Ketamine leaves power in beta and gamma, which is exactly what the index weighs as wakefulness, and it produces no frontal alpha for the index to read as depth. Read the pattern, and treat the number as unreliable for as long as ketamine is on board.',
+      },
+    ],
+  },
+  {
+    id: 'age',
+    title: 'Age, MAC and surgical stimulation',
+    blocks: [
+      { p: 'Age is the variable that changes a case most, and the one most often left out of teaching. Move the age slider in the case panel with a drug running, and four things move together.' },
+      {
+        list: [
+          '**Power falls, and alpha falls faster.** Patients aged 70 to 90 show oscillations two to three times smaller in amplitude than patients aged 18 to 38 under both propofol and sevoflurane, with alpha hit hardest. That two-and-a-half-fold figure is measured, from a 155-patient study, abstract only. The per-year rate used here is fitted to it and is an assumption.',
+          '**The alpha peak slows.** Measured in direction, assumed in size: 0.019 Hz per year here.',
+          '**Suppression comes more easily.** The threshold falls with age, landing near 1.0 age-adjusted MAC at 90, which is about where a 38,000-patient study found elderly patients suppressing. Direction and linearity are measured; the coefficient is not.',
+          '**The same milligram per kilogram goes deeper.** This is the axis the model originally lacked. Its anchor is dosing practice rather than a measured potency ratio: roughly 2 to 2.5 mg/kg of propofol in a young adult against 1 to 1.5 mg/kg over 70, a factor of about 1.7 for the same effect.',
+        ],
+      },
+      { p: 'Because power falls with age while the index is a ratio, **a processed index tends to overestimate depth in an older patient**. That is the practical reason to read the raw EEG and the spectrogram in exactly the group where people are most tempted to trust the number.' },
+      { sub: 'MAC' },
+      { p: 'A dialled end-tidal percentage is not a depth. The case panel shows the age-adjusted MAC of whatever is running, falling about 6% per decade from an age-40 reference, so the same 1.8% of sevoflurane is a different anaesthetic at 40 and at 85. The MAC-40 values and that decay rate are conventional clinical values rather than numbers checked against a paper here, and the paper that was read in full uses a slightly different constant, differing by under 4% in MAC even at age 90.' },
+      { sub: 'Surgical stimulation' },
+      { p: 'Laryngoscopy, intubation, incision, retraction, closure and extubation each add a noxious stimulus that decays over 45 s to 4 min. A stimulus raises beta and gamma, costs alpha, raises the EMG and can bring bursts back for a while, and an opioid blunts it. There is no trial giving band amplitudes before and after skin incision at a fixed depth, so **every number in that table is opinion or assumption**. The one quantitative anchor is that arousal episodes measured by a different monitor\'s own marker become more frequent and longer with age, in a 14,770-patient series, abstract only. Arousal is real, measurable and age-related; its size in microvolts is not sourced here.' },
+      { p: 'EMG deserves its own warning. Frontalis muscle sits on top of the gamma band, so a grimacing patient can raise every fast-power number on the screen without anything happening in the cortex. The pattern markers in this simulator check 50 to 110 Hz before calling anything fast activity, for that reason.' },
+    ],
+  },
+  {
+    id: 'misleading',
+    title: 'When the index misleads',
+    blocks: [
+      { p: 'Each of these can be produced here in under a minute, which is the point of having it.' },
+      {
+        table: {
+          head: ['Situation', 'The index does', 'Because'],
+          rows: [
+            ['Ketamine as the anaesthetic', 'Reads high in an unconscious patient', 'Beta and gamma power is what the ratio reads as wakefulness'],
+            ['Dexmedetomidine on board', 'Reads low in a rousable patient', 'Spindles and slow waves look like a deep GABAergic state to a spectral measure'],
+            ['An older patient', 'Overestimates depth', 'Power falls with age, alpha most, and the index is built on power ratios'],
+            ['Frontalis muscle, or a light patient grimacing', 'Reads high, or jumps about', 'Muscle overlaps the fast band the index weighs'],
+            ['Blinks on an awake trace', 'Inflates measured delta, and marks the spectrogram white', 'A blink is a large low-frequency transient; the small ones survive artifact rejection and the large ones get the epoch thrown away'],
+            ['Burst suppression', 'Any number it gives is about the bursts', 'A flat stretch has no frequency content, so the index is held and scaled by the suppression ratio'],
+            ['A band switched off by hand', 'Moves, and is not wrong to', 'It is measuring the signal in front of it, which is what a filter or a montage change does too'],
+          ],
+        },
+      },
+      { p: 'The general form of all of it: an index is a summary of the spectrum, so anything that changes the spectrum without changing consciousness, or changes consciousness without changing the spectrum the way the formula expects, will fool it. The spectrogram shows you which of the two happened.' },
+      { note: 'Index-guided anaesthesia did not reduce postoperative delirium in the ENGAGES trials. That claim comes from a teaching reference rather than from either trial report, neither of which was read for this project, so check it before you repeat it in a talk. It is one more reason to use these numbers as a window onto the EEG rather than as a target in themselves.' },
+    ],
+  },
+  {
+    id: 'cases',
+    title: 'Worked cases',
+    blocks: [
+      { p: 'Each of these loads into the Simulator tab, already under way. Look at the spectrogram before you look at the index, and answer the question before you open it.' },
+      { sub: 'A 90-year-old on sevoflurane, ketamine and dexmedetomidine' },
+      { p: 'This is the case the whole drug model was built for, and the one to be most careful with. A 90-year-old is maintained at 1.4% sevoflurane, which the panel shows as 0.93 age-adjusted MAC at that age and would be 0.68 MAC at 40, with a ketamine adjunct and a dexmedetomidine infusion running. Three signatures sit on top of each other: slow waves and alpha from the volatile, beta and gamma from the ketamine, spindles from the dexmedetomidine, on a baseline whose power is already two to three times down for age.' },
+      { example: 'ninety-year-old', label: 'Load the 90-year-old case' },
+      {
+        question: 'Which way does the index move, and why can you not predict it from the drugs alone?',
+        answer: 'In an aged brain with little power left in any band, the answer is decided by whichever band the index happens to weigh, and here it lands near 20: the dexmedetomidine dominates. Clinically the ketamine would be expected to pull the other way, and in this simulator an adjunct dose does not, which is one of the failures listed below. Either way the lesson holds: you can see three signatures in the spectrogram even when the single number is uninterpretable.',
+      },
+      {
+        question: 'What should make you distrust this particular case most?',
+        answer: 'That nobody has measured it. The three signatures are each separately sourced, but combining them is done by adding decibels of power, which is a modelling convenience with no evidence behind it. There is nothing published here on dexmedetomidine with a volatile, ketamine with dexmedetomidine, or all three together. Teach it as "here is what three signatures would look like if they simply added", not as a recording.',
+      },
+      { sub: 'An ordinary induction in a 75-year-old' },
+      { p: 'Propofol 1.3 mg/kg in a 75-year-old, with the sensitivity checkbox on to make this one of the quarter of patients in Morisson 2026 who suppressed on that dose. Watch the lowest index and the suppression ratio, then clear the sensitivity box and give the same dose again.' },
+      { example: 'elderly-sensitive-induction', label: 'Load the induction case' },
+      {
+        question: 'The same weight-based dose in two patients of the same age gives a lowest index around 40 and 34 here, against 42 and 34 in the paper. Does matching those numbers make the model right?',
+        answer: 'Only in that one respect, and it was calibrated to match them, so it is not independent evidence. The duration still does not match: a couple of minutes of suppression here against a median of 48 s. There is one partly independent check. The 90-year-old case below measures a mean index of 47.5 over its maintenance window, against the 46.2 and 47.0 that the same paper measured at 1.00 and 1.04 age-adjusted MAC in the same age group, and nothing was tuned to that. Read it carefully, though: that window carries about 8% suppression and residual propofol and fentanyl, and this simulator on sevoflurane alone at the same age-adjusted MAC reads nearer 58.',
+      },
+      { sub: 'Ketamine as the anaesthetic, beside propofol' },
+      { p: 'The same 50-year-old, anaesthetised twice: once with a ketamine bolus and infusion, once with propofol. The model calls both unconscious. Load them in turn and compare the spectrogram and the index.' },
+      { example: 'ketamine-reads-high', label: 'Load the ketamine case' },
+      { example: 'propofol-for-comparison', label: 'Load the propofol case' },
+      {
+        question: 'Why is this comparison the honest version of the ketamine point, and the adjunct dose is not?',
+        answer: 'Because the comparison is what the source paper supports and what this model reproduces: ketamine keeps fast power and makes no alpha, so a spectral index reads it as light. The adjunct dose on top of a volatile is a clinical observation the model gets backwards, for the reason set out under drug signatures, and it is listed with the other known failures below.',
+      },
+      { sub: 'Dexmedetomidine spindles beside a propofol alpha' },
+      { p: 'A dexmedetomidine load and infusion, with nothing else on board. Compare the hump in the spectrum against the surgical-depth preset: the frequencies differ by a few hertz, which is not reliably readable on a spectrogram. What separates them is that spindles come and go in bursts a few seconds apart while a propofol alpha runs continuously, and that is what the simulator\'s own spindle detector measures.' },
+      { example: 'dexmed-spindles', label: 'Load the dexmedetomidine case' },
+    ],
+  },
+  {
+    id: 'mismatches',
+    title: 'Where this model is known to be wrong',
+    blocks: [
+      { p: 'Kept here deliberately, because a teaching model that hides its failures teaches the wrong lesson.' },
+      {
+        list: [
+          '**Suppression lasts too long.** A couple of minutes after an induction bolus, 166 s in the recorded run, against a measured median of 48 s. Structural, and described under burst suppression above.',
+          '**The dexmedetomidine spindle amplitude follows published spectrograms, not the source figures.** Taken literally those figures would make the spindle invisible. Discussed under drug signatures.',
+          '**Combined drugs are added in log power.** A convenience with no evidence behind it, and the three-drug case rests entirely on it.',
+          '**An adjunct ketamine dose lowers the simulated index instead of raising it.** The sole-agent comparison is right and the adjunct one is backwards; see the note under ketamine for why.',
+          '**The transient ketamine gamma burst pattern is missing.** The simulator jumps straight to the steadier beta and gamma picture that follows it.',
+          '**The awake end of an elderly case is the least defensible part.** The age amplitude factor was measured under anaesthesia and is applied to the awake trace as well.',
+          '**The awake alpha peak reads about 9.5 Hz at 76, where the one paper measured 8.47 Hz.** Their montage is prefrontal and frontal, where a fitted alpha peak reads low, so their figure is treated as a lower bound and ours as unverified above 70 rather than chased.',
+          '**Absolute amplitude is not anchored.** Almost every source reports power in decibels against its own baseline. One paper prints absolute awake band power, and its total is in the same range as ours, but 64% of its total sits in delta where ours has beta largest, probably because a frontal montage with eyes closed collects ocular drift. The scale was not retuned from it.',
+          '**Band amplitudes, state timings and the index constants are hand-set** to reproduce textbook patterns, not fitted to recordings.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'references',
+    title: 'References',
+    blocks: [
+      { p: 'The full provenance table, parameter by parameter, is in [docs/pharmacodynamics.md](' + PHARM + '). Of the papers below, **three were read in full text and the rest only as abstracts**, which is noted against each. Where only an abstract was read, the direction of an effect can be trusted and its size usually cannot.' },
+      {
+        list: [
+          'Akeju O et al. Effects of sevoflurane and propofol on frontal electroencephalogram power and coherence. *Anesthesiology* 2014;121:990-8. n = 30 each, age and sex matched. **Full text read.** Source of both alpha peak frequencies and of sevoflurane\'s extra theta. [doi](https://doi.org/10.1097/ALN.0000000000000436)',
+          'Akeju O et al. A comparison of propofol- and dexmedetomidine-induced electroencephalogram dynamics using spectral and coherence analysis. *Anesthesiology* 2014;121:978-89. n = 9 dexmedetomidine and 8 propofol, volunteers aged 18-36. Abstract read. Source of the 13 Hz spindle, and of the amplitude tension described above. [doi](https://doi.org/10.1097/ALN.0000000000000419)',
+          'Akeju O et al. Electroencephalogram signatures of ketamine anesthesia-induced unconsciousness. *Clin Neurophysiol* 2016;127:2414-22. n = 12, retrospective. **Full text read.** Source of every ketamine band figure. [doi](https://doi.org/10.1016/j.clinph.2016.03.005)',
+          'Akeju O et al. GABAA circuit mechanisms are associated with ether anesthesia-induced unconsciousness. *Clin Neurophysiol* 2016;127:2472-81. n = 10 and 9, retrospective. Abstract read. Source for ketamine attenuating a volatile\'s slow, theta and alpha power, in direction only. [doi](https://doi.org/10.1016/j.clinph.2016.02.012)',
+          'Akeju O et al. Dexmedetomidine promotes biomimetic non-rapid eye movement stage 3 sleep in humans: a pilot study. *Clin Neurophysiol* 2018;129:69-78. 10 volunteers. Abstract only. Behind treating the dexmedetomidine pattern as sleep-like. [doi](https://doi.org/10.1016/j.clinph.2017.10.005)',
+          'Morisson L et al. Postinduction burst suppression and preoperative electroencephalogram markers of a vulnerable brain phenotype in elderly surgical patients. *Anesth Analg* 2026, publish ahead of print. n = 239 aged 70 and over, post hoc analysis of a randomised trial. **Full text read.** Exploratory: no power calculation, no multiplicity correction, no external validation. Source of the suppression depth, duration and prevalence figures, and of the sensitivity axis. [doi](https://doi.org/10.1213/ANE.0000000000008494)',
+          'Purdon PL et al. The ageing brain: age-dependent changes in the electroencephalogram during propofol and sevoflurane general anaesthesia. *Br J Anaesth* 2015;115(Suppl 1):i46-57. n = 155 aged 18-90. Abstract only; PubMed Central serves no full text. Source of the two- to three-fold amplitude fall with age. [doi](https://doi.org/10.1093/bja/aev213)',
+          'Schwerin S et al. Impact of age on the occurrence of processed electroencephalographic burst suppression. *Anesth Analg* 2024;139:1027-37. n = 38,628, single centre, retrospective. Abstract read. Source for suppression arriving near 1.0 age-adjusted MAC in the elderly. [doi](https://doi.org/10.1213/ANE.0000000000007143)',
+          'Olofsen E, Sleigh JW, Dahan A. The influence of remifentanil on the dynamic relationship between sevoflurane and surrogate anesthetic effect measures derived from the EEG. *Anesthesiology* 2002;96:555-64. n = 36. Abstract read. Source of the sevoflurane effect-site half-life, and of remifentanil moving the spectral edge without moving a BIS-derived measure. [doi](https://doi.org/10.1097/00000542-200203000-00009)',
+          'Sebel PS et al. Effects of high-dose fentanyl anesthesia on the electroencephalogram. *Anesthesiology* 1981;55:203-11. n = 39 cardiac surgical patients, fentanyl 30-70 µg/kg. Abstract read. Source of the high-dose opioid slow delta, and of nitrous oxide not changing it. [doi](https://doi.org/10.1097/00000542-198109000-00004)',
+          'Nickalls RWD, Mapleson WW. Age-related iso-MAC charts for isoflurane, sevoflurane and desflurane in man. *Br J Anaesth* 2003;91:170-4. Abstract read. Behind the age-adjusted MAC curve, whose coefficient was not checked against it. [doi](https://doi.org/10.1093/bja/aeg132)',
+          'Ebensperger M et al. Impact of age on the reliability of GE Entropy module indices for guidance of maintenance of anaesthesia in adult patients. *Br J Anaesth* 2025;134:1077-87. n = 14,770 aged 18-90, retrospective. Abstract read. The one anchor for arousal becoming more frequent and longer with age. [doi](https://doi.org/10.1016/j.bja.2024.11.050)',
+          'Hight DF, Kaiser HA, Sleigh JW, Avidan MS. An updated introduction to electroencephalogram-based brain monitoring during intended general anesthesia. *Can J Anaesth* 2020;67:1858-78. Review, not primary data. Abstract read. [doi](https://doi.org/10.1007/s12630-020-01820-3)',
+          'Masimo. SedLine Sedation Monitor Quick Reference Guide, PLM-10355C. The source for what each displayed number means on the device this screen imitates.',
+        ],
+      },
+      { note: 'This project is not affiliated with Masimo, and the index here is not PSi. Qualitative patterns also follow a teaching guide written by this project\'s author; the spectrogram figures collected in it are not reproduced here, because their own sources are not shown in it.' },
+    ],
+  },
+];
+
+/** section ids, in order, for tests and for in-page links */
+export const GUIDE_IDS = GUIDE.map((s) => s.id);

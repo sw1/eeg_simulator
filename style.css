@@ -248,3 +248,22 @@ button[aria-pressed=true] { background: var(--accent); border-color: var(--accen
 }
 .case-panel .log li { display: flex; gap: 8px; padding: 3px 0; border-bottom: 1px solid var(--line); }
 .case-panel .log span { color: var(--soft); font-variant-numeric: tabular-nums; min-width: 42px; }
+
+/* extra pieces the Teaching guide page uses: callouts, hidden answers and the
+   "Show me" buttons. Headings, lists and tables are styled with the
+   Instructions tab's rules above. */
+.page section > * + * { margin-top: 10px; }
+.page code { font-family: ui-monospace, 'Cascadia Code', monospace; font-size: 14px; }
+.page a { color: var(--accent); }
+.page .note {
+  border-left: 3px solid var(--accent); background: #f1f7f6;
+  padding: 8px 12px; border-radius: 0 6px 6px 0;
+}
+.page details { border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; }
+.page summary { cursor: pointer; font-weight: 600; }
+.page details p { margin-top: 8px; }
+.page button.show-me {
+  min-height: 40px; padding: 0 14px; border: 1px solid var(--accent);
+  border-radius: 8px; background: var(--paper); color: var(--accent); font-weight: 600;
+}
+.page button.show-me:hover { background: #eaf3f2; }

@@ -169,6 +169,17 @@ Two caveats worth teaching from:
   spectrogram is not that ketamine's gamma is high in absolute terms but that it
   is high *compared with propofol or a volatile*, where gamma is far down. The
   model reproduces that ordering, and the tests assert it that way.
+- **Known failure, measured on main at f1755a3: an adjunct dose moves the index
+  the wrong way.** Ketamine added to a steady volatile *lowers* the simulated
+  index, from 52 to 37 at 2.6% sevoflurane in a 50-year-old, where clinically a
+  processed index rises on an adjunct dose. The cause is in the measured table
+  itself rather than in a tuning choice: the gains are in slow, delta and theta,
+  which are the denominator of the index, the measured −5.7 dB in beta takes 20
+  to 30 Hz with it, and gamma gains only +1.8 dB, so the numerator falls while
+  the denominator rises. Ketamine as the sole anaesthetic still reads 85 against
+  propofol's 36 at surgical depth, which is the ordering the tests assert and the
+  one the teaching guide uses. The adjunct direction is not fixed here, and the
+  Teaching guide tab says so.
 - The transient **gamma burst** pattern immediately after the bolus is larger
   (slow-delta +6.9 dB, gamma +7.5 dB) and alternates on a roughly 1 Hz cycle.
   This module does not reproduce it as a separate state. That is a real gap.
@@ -380,10 +391,19 @@ With both fixed the model reads 39 to 42 on propofol alone, depending on the
 window read, and about two points lower with the remifentanil bolus, and the integration test now asserts that both patients land
 inside their measured interquartile ranges rather than merely differing.
 
-An independent check fell out of the same change. At 1.06 age-adjusted MAC of
-sevoflurane a 90-year-old now reads a mean index near 47, against the 46.2 and
-47.0 Morisson 2026 measured at 1.00 and 1.04 aaMAC in the same age group. That
-figure was not tuned for; the calibration was done on the induction bolus.
+A partly independent check fell out of the same change, **and it is weaker than
+it first looked**. The 90-year-old integration case reads a mean index of 47.5
+over its maintenance window at 1.6% sevoflurane, which is 1.06 age-adjusted MAC
+at that age, against the 46.2 and 47.0 Morisson 2026 measured at 1.00 and 1.04
+aaMAC in the same age group, and nothing was tuned for it. But that window also
+carries about 8% suppression and the residue of a 1.0 mg/kg propofol induction
+and 2 µg/kg of fentanyl. Re-measured on main at f1755a3, **sevoflurane alone at
+the same age-adjusted MAC in the same patient reads nearer 58**, and 1.8% in a
+50-year-old (0.94 aaMAC) reads 68. So the agreement is between two
+multi-drug cases, not between a volatile dose-response and theirs, and the
+volatile alone looks light at 1 MAC. Their mean BIS is a whole-case average that
+includes opioid and suppression too, so the comparison is not meaningless; it is
+just not the clean check the earlier wording claimed.
 
 **What was deliberately not taken from this paper.** Its preoperative EEG
 markers of the phenotype are real but weak and are not modelled: of 22 baseline
