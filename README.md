@@ -26,6 +26,8 @@ JavaScript modules from `file://`. Any static host, such as GitHub Pages, does.
 - Four frontal channels (L1, R1, L2, R2), left and right spectrograms, asymmetry,
   spectral edge, EMG, suppression ratio and artifact.
 - States: awake, induction, surgical depth, burst suppression and emergence.
+  Each is reached gradually, or at once with "Jump to it". Choosing a state resets
+  the wave sliders and switches all waves on.
 - The trace split into slow, delta, theta, alpha, beta and gamma waves, with
   amplitude and frequency sliders. The rows add up to the trace exactly.
 - A live power spectrum, with a curve you can keep for comparison.

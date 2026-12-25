@@ -35,7 +35,23 @@ function press(group, active) {
 
 function chooseState(key) {
   source.select(key, sim.t);
+  // a state only shows if the waves are free to follow it
+  waves.release();
+  waves.allOn();
   showState();
+  showProgress();
+}
+
+function showProgress() {
+  const { left, total } = source.remaining(sim.t);
+  const { label } = source.state;
+  const moving = left > 0;
+  $('progress').value = moving ? 1 - left / total : 1;
+  const s = Math.ceil(left);
+  $('progress-text').textContent = moving
+    ? `Moving to ${label.toLowerCase()}, ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} left`
+    : `${label} reached`;
+  $('jump').disabled = !moving;
 }
 
 function showState() {
@@ -73,6 +89,12 @@ $('pause').addEventListener('click', () => {
   $('pause').textContent = paused ? 'Resume' : 'Pause';
   $('hint').textContent = paused
     ? 'Paused. Slider changes show up in the waves once you resume.' : '';
+});
+$('jump').addEventListener('click', () => {
+  // a minute past the end, since the suppression ratio looks back 60 s
+  sim.advance(source.remaining(sim.t).left + 60);
+  cursor = sim.n;
+  showProgress();
 });
 $('skip').addEventListener('click', () => {
   sim.advance(60);
@@ -148,6 +170,7 @@ function frame(now) {
   }
   if (now - lastSync > 200) {
     waves.sync();
+    showProgress();
     $('clock').textContent = clockText(sim.t);
     lastSync = now;
   }

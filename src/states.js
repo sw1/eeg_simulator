@@ -108,6 +108,12 @@ export class StateSource {
     this.path = [[0, now], ...next.steps];
   }
 
+  /** seconds until the chosen state is fully reached, and the full length */
+  remaining(t) {
+    const total = this.path.at(-1)[0];
+    return { left: Math.max(0, total - (t - this.start)), total };
+  }
+
   at(t) {
     const s = Math.max(0, t - this.start);
     const i = this.path.findIndex(([time]) => time > s);
