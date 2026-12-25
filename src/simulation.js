@@ -91,7 +91,7 @@ export class Simulation {
       power: m.left.power.map((v, k) => (v + m.right.power[k]) / 2),
     };
     this.features = this.detector.push(
-      spec, this.recent(0, shape), m.flat || m.artifact, this.t,
+      spec, this.recent(0, shape), m, this.t,
     );
     const keep = Math.ceil(DSA_HZ / m.left.df) + 1;
     this.epochs.push({

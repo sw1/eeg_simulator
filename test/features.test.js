@@ -11,7 +11,8 @@ import assert from 'node:assert/strict';
 import { Simulation } from '../src/simulation.js';
 import { StateSource } from '../src/states.js';
 import { createPharmacodynamics } from '../src/pharmacodynamics.js';
-import { envelopeShape } from '../src/features.js';
+import { envelopeShape, readEpoch } from '../src/features.js';
+import { psd } from '../src/spectrum.js';
 import { FS } from '../src/generator.js';
 
 /** share of the last epochs that carry a mark */
@@ -72,4 +73,23 @@ test('a volatile gets its theta hump, ketamine its fast activity', () => {
 
   const ket = marks(drugs([{ drug: 'ketamine', kind: 'bolus', t: 0, dose: 2 }]), 420);
   assert.ok(ket.share('fast') > 0.5, `fast activity marked ${ket.share('fast')}`);
+});
+
+test('blinks while awake are never marked as bursts', () => {
+  for (const seed of [1, 2, 3]) {
+    const sim = new Simulation({ source: new StateSource('awake'), seed });
+    sim.advance(600);
+    const count = (f) => sim.epochs.filter(f).length;
+    assert.ok(count((e) => e.artifact) > 10, 'there are blinks to be fooled by');
+    assert.equal(count((e) => e.marks.includes('burst')), 0, `seed ${seed}`);
+  }
+});
+
+test('a rejected epoch argues for no pattern, a flat one only for bursts', () => {
+  const x = Float32Array.from({ length: 4 * FS }, (_, i) => 10 * Math.sin((2 * Math.PI * 10 * i) / FS));
+  const read = (epoch) => readEpoch(psd(x, FS), x, epoch);
+  assert.equal(read({}).alpha.on, true);
+  assert.equal(read({ artifact: true }).alpha.on, false);
+  assert.equal(read({ artifact: true }).burst.on, false);
+  assert.equal(read({ flat: true }).burst.on, true);
 });
