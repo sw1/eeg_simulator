@@ -38,6 +38,7 @@ import {
   EVENTS,
   AROUSAL,
   SUPPRESSION,
+  SENSITIVITY,
   DEEP_ALPHA_ROLLOFF
 } from './drug-parameters.js';
 
@@ -291,13 +292,24 @@ function stimulusAt(events, t) {
  * Build the model.
  *
  * @param {object} spec
- * @param {{ageYears?: number, weightKg?: number}} [spec.patient]
+ * @param {{ageYears?: number, weightKg?: number, sensitivity?: number}} [spec.patient]
+ *   sensitivity multiplies the effect-site exposure of the GABAergic hypnotics:
+ *   1 is an ordinary patient, SENSITIVITY.vulnerable the phenotype Morisson 2026
+ *   describes.
  * @param {Array<object>} [spec.doses]
  * @param {Array<{kind: string, t: number, strength?: number}>} [spec.events]
  * @returns {{at: (t: number) => object, patient: object}}
  */
 export function createPharmacodynamics(spec = {}) {
-  const patient = { ageYears: 50, weightKg: 70, ...(spec.patient ?? {}) };
+  const patient = {
+    ageYears: 50,
+    weightKg: 70,
+    sensitivity: SENSITIVITY.normal.value,
+    ...(spec.patient ?? {})
+  };
+  // Guard: a zero or negative sensitivity would silently switch the hypnotics
+  // off rather than raise, and the UI writes this field directly.
+  const sensitivity = Math.max(0.1, patient.sensitivity);
   const age = patient.ageYears;
   const doses = compileDoses(spec.doses ?? [], age);
   const events = spec.events ?? [];
@@ -334,9 +346,13 @@ export function createPharmacodynamics(spec = {}) {
       if (ce <= 0) continue;
 
       if (drug.gabaergic) {
-        ceGaba += ce;
-        gabaWeights.push({ drug, ce });
-        if (drug.suppressant) ceSuppressant += ce;
+        // The sensitive brain reacts to the dose it was given as if it were a
+        // larger one, so depth and suppression move together (Morisson 2026).
+        // detail.ce above keeps the pharmacokinetic exposure, not this one.
+        const ceEff = ce * sensitivity;
+        ceGaba += ceEff;
+        gabaWeights.push({ drug, ce: ceEff });
+        if (drug.suppressant) ceSuppressant += ceEff;
       } else if (drug === DRUGS.ketamine) {
         eKetamine = Math.max(eKetamine, effectFromCe(ce));
       } else if (drug === DRUGS.dexmedetomidine) {
@@ -390,8 +406,11 @@ export function createPharmacodynamics(spec = {}) {
     let suppression = 0;
     const over = ceSuppressant - suppressionThreshold;
     if (over > 0) {
+      // Soft toe: just over the threshold gives a few per cent suppressed, as
+      // measured, while the deep end is left where it was.
+      const soft = (over * over) / (over + SUPPRESSION.toe.value);
       suppression =
-        SUPPRESSION.max.value * Math.tanh(SUPPRESSION.steepness.value * over);
+        SUPPRESSION.max.value * Math.tanh(SUPPRESSION.steepness.value * soft);
       suppression *= 1 - DRUGS.ketamine.suppressionRelief.value * Math.min(1, eKetamine);
       suppression *= 1 - AROUSAL.suppressionRelief.value * Math.min(1, stimulus);
     }
@@ -415,7 +434,11 @@ export function createPharmacodynamics(spec = {}) {
     const alphaFreq =
       freqDen > 0
         ? clamp(freqNum / freqDen + alphaFreqShift, 8, 13)
-        : AWAKE_BASELINE.bands.alpha.freq;
+        // The awake alpha peak slows with age too, not only the anesthetised
+        // one. Morisson 2026 measured 8.47 Hz (8.22-9.24) awake, eyes closed,
+        // in a cohort of median age 76, where this gives 9.5; see the docs for
+        // why the montage makes their figure a lower bound rather than a target.
+        : clamp(AWAKE_BASELINE.bands.alpha.freq + alphaFreqShift, 8, 13);
     const spindle = freqDen > 0 ? clamp(spindleNum / freqDen, 0, 1) : 0;
 
     // 6. Sedation, for the muscle and blink artefacts a resident uses to tell
@@ -468,5 +491,5 @@ export function createPharmacodynamics(spec = {}) {
   return { at, patient };
 }
 
-export { BANDS, DRUGS, EVENTS };
+export { BANDS, DRUGS, EVENTS, SENSITIVITY };
 export default createPharmacodynamics;

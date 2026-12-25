@@ -15,15 +15,17 @@ Every parameter in `src/drug-parameters.js` carries a `src` tag:
 
 Counting the tags: of the 54 parameters that set a band's response to a drug, 16
 are `measured`, 2 are `opinion` and 36 are `assumption`. Over the whole file,
-including kinetics, age and events, it is 23 measured, 6 opinion and 85
-assumption. The caricature is mostly assumption held in place by a few measured
+including kinetics, age, sensitivity and events, it is 24 measured, 6 opinion and
+87 assumption. The caricature is mostly assumption held in place by a few measured
 anchors. That ratio is the honest summary of this module.
 
 ## The one thing to know before trusting any of it
 
-**The papers report power in dB relative to their own baseline, never in
+**The papers report power in dB relative to their own baseline, almost never in
 absolute µV.** So nothing here fixes the absolute amplitude of the simulated
-EEG. What is sourced is each drug's signature *relative to the awake baseline
+EEG. The one exception is Morisson 2026, which does print absolute awake band
+power; see "An absolute amplitude anchor, at last" below for why it is not used
+to retune the baseline. What is sourced is each drug's signature *relative to the awake baseline
 and to the other drugs*. `AWAKE_BASELINE` is a single tunable scale: move it
 and every trace moves together without any drug's signature changing. It is set
 to the AWAKE preset in `src/states.js`, so the drug model and the preset states
@@ -251,12 +253,70 @@ values are assumptions.
 | alpha peak frequency | −0.019 Hz per year | assumption (direction measured) |
 | suppression threshold | 1.35 at age 50, −0.0085 per year | assumption (direction measured) |
 | age-adjusted MAC | ×10^(−0.00269 per year) from age 40 | assumption (direction measured) |
+| sensitivity, ordinary | ×1.0 on hypnotic exposure | measured |
+| sensitivity, vulnerable brain | ×1.9 | assumption (phenotype measured) |
 
 The reference age is 50, matching the middle-aged adult the `src/states.js`
 presets were hand-set for, so a 50-year-old gets no age correction. With the age
 term the suppression threshold lands near 1.0 age-adjusted MAC at 90 years,
 which is where Schwerin 2024 found the elderly suppressing, and above 1.5 in a
 young adult.
+
+### Sensitivity: a second axis, not more age
+
+`patient.sensitivity` multiplies the effect-site exposure of the GABAergic
+hypnotics, so a sensitive patient reacts to the dose they were given as if it
+were a larger one, and depth and burst suppression move together.
+
+Morisson 2026 Anesth Analg, n = 239 aged ≥ 70, post hoc analysis of the POEGEA
+trial (NCT04825847), **full text read**. After a standardised propofol induction
+of 1–1.5 mg/kg, 61/239 (25.5%) showed burst suppression on visually adjudicated
+raw EEG. At an indistinguishable weight-based dose (1.31 [1.12–1.58] vs 1.28
+[1.11–1.47] mg/kg, P = 0.414) they reached a lowest BIS of 34 (26–41) against 42
+(38–48), P < 0.001, and over the whole case spent 28 (5–71) min with SR > 0
+against 1 (0–4) min at comparable age-adjusted MAC (1.0 vs 1.04, P = 0.068) and
+comparable mean BIS (46.2 vs 47.0, P = 0.096).
+
+Two findings make this a separate axis rather than a stronger age term:
+
+- **Age did not differ between the groups**: 75 (73–80) against 76 (73–80),
+  P = 0.585. Above 70, age stops discriminating; the variation is between
+  patients. Our age term is still right across the lifespan, but it is wrong to
+  read the 90-year-old case as suppressing *because* of age alone.
+- **The age term cannot reach this behaviour at all.** Propofol's reference
+  bolus is 2.0 mg/kg and the bolus kernel peaks at exactly ce = 1, so 1.3 mg/kg
+  peaks at ce 0.65, while the threshold is 1.14 at age 75 and 1.01 at 90. Before
+  this change, no ordinary induction dose could suppress at any age, where the
+  paper sees it in one patient in four.
+
+The phenotype and roughly how deep it goes are measured; the ×1.9 is not. It was
+tuned by driving the real signal chain: a 1.3 mg/kg induction in a 75-year-old
+then reaches a measured index of 35 against their lowest BIS of 34, with a mean
+suppression ratio of 2.5% against their 2.1%. What does not match is the
+duration, about 3 min against their median 48 s, because one effect compartment
+with a 12 min half-life has no redistribution to end it.
+
+**A calibration mismatch this paper exposes, and does not fix.** Their *ordinary*
+patient reached a lowest BIS of 42 on the full protocol, which was propofol
+1–1.5 mg/kg with remifentanil 1 µg/kg and lidocaine. Ours reaches about 63 on
+propofol alone, and about 24 when the remifentanil bolus is included, because
+remifentanil's reference exposure is a clinical 1 µg/kg and its sedation
+contribution is an assumption. So the model straddles the measured answer rather
+than hitting it, and the integration test asserts only the direction and the gap
+between the two patients. Fixing the absolute index after an induction bolus
+means retuning opioid potency or the index constants, which is a separate
+decision.
+
+**What was deliberately not taken from this paper.** Its preoperative EEG
+markers of the phenotype are real but weak and are not modelled: of 22 baseline
+variables only alpha peak frequency (8.24 against 8.47 Hz, P = 0.004) and
+theta left-right wPLI (0.07 against 0.09, P = 0.044) separated the groups, every
+band power, the aperiodic exponent and six complexity measures were null, and the
+EEG-only prediction model managed AUC 0.66 (0.57–0.74), worse than clinical
+variables alone at 0.75 (0.68–0.81). Nor is the delirium association modelled:
+16.4% against 2.2%, unadjusted OR 8.4 (2.3–38.4) on 14 events in total, which is
+hypothesis-generating and not something a simulator should teach as a number.
+This module takes only what the paper measured about the *intraoperative signal*.
 
 Purdon 2015 BJA, n = 155 aged 18–90, **abstract only** (PubMed Central returns no
 full text for it): power fell across all bands with age under both propofol and
@@ -275,6 +335,13 @@ near 1.0 age-adjusted MAC. The direction and the linearity are measured. The
 coefficient here is not, because what that paper reports is a change in the
 probability of an event, not a suppression ratio against dose.
 
+Morisson 2026 prints the age-adjusted MAC formula it used, etSevo% ÷ (2.03 ×
+10^(−0.00301 × (age − 40))), from a meta-regression it cites but which that copy
+of the paper does not identify. Ours is 2.05 and −0.00269, the conventional −6%
+per decade against their −6.7%. The two agree to 3.7% in MAC at age 90, so the
+values here were left alone; their formula stands as a cross-check, not a
+correction.
+
 Nickalls and Mapleson 2003 BJA, abstract only: age-related iso-MAC charts for
 isoflurane, sevoflurane and desflurane over ages 5–95, built on Mapleson's 1996
 meta-analysis; their worked example is 1% isoflurane at 5 years against 0.25% at
@@ -282,6 +349,39 @@ meta-analysis; their worked example is 1% isoflurane at 5 years against 0.25% at
 decade from an age-40 reference, is the one used clinically, but its coefficient
 was not checked against the paper, so it is tagged as an assumption. The MAC-40
 values (sevoflurane 2.05%, isoflurane 1.17%, desflurane 6.6%) are taken as given.
+
+### The awake alpha peak now ages too
+
+The alpha peak frequency shift used to apply only once a drug was on board; the
+awake baseline sat at 10.0 Hz at every age. It now applies to the awake trace as
+well, giving 9.5 Hz at age 76.
+
+Morisson 2026 measured 8.47 Hz (8.22–9.24) awake, eyes closed, in a cohort of
+median age 76, which is a full Hz lower than that. The slope was not steepened to
+chase it, for two reasons: their montage is prefrontal and frontal (Fp1, Fp2, F7,
+F8), where the posterior alpha rhythm is attenuated and a fitted alpha peak reads
+low; and matching 8.47 Hz at 76 with any plausible slope would push the
+anesthetised alpha peak to the bottom of the generator's alpha band in the
+elderly. Treat their figure as a lower bound on a frontal montage, and ours as
+unverified above age 70.
+
+### An absolute amplitude anchor, at last
+
+Morisson 2026 Table 2 prints absolute preoperative band power, median (IQR) in
+µV², from 60 s of eyes-closed resting EEG on a four-channel frontal montage,
+n = 239 aged ≥ 70: total 88.3 (44.9–238.5), delta 56.9 (26.4–195.7), theta 4.7
+(2.5–12.2), alpha 3.5 (2.1–5.6), beta 5.5 (3.5–9.6), gamma 2.9 (1.7–6.9), with an
+aperiodic exponent of 1.12 (0.69–1.47) and offset 0.76 (0.29–1.2).
+
+Our `AWAKE_BASELINE` is in the same ballpark in total, about 62 µV² across the
+bands at age 50 before the background and the age factor, against their 88.3. The
+*shape* is not: 64% of their total power sits in delta, where ours has beta as
+the largest band. `AWAKE_BASELINE` was deliberately **not** retuned from this,
+because a frontal montage with eyes closed collects ocular drift and blink
+transients in the 0.5–4 Hz band, which is exactly the artefact our own
+integration notes describe below ("an awake blink swamps measured delta"). Their
+delta figure plausibly measures the same artefact. The number to come back to if
+anyone ever wants to fix the absolute scale is the total, not the delta.
 
 **Known over-extension:** the amplitude factor is applied to the awake trace as
 well, although Purdon measured it only under anesthesia. Awake EEG power does
@@ -460,7 +560,19 @@ text; "abstract read" means only the abstract was available or read.
     2018;129:69-78. 10 volunteers. Cited from Steve's guide; abstract only.
     [10.1016/j.clinph.2017.10.005](https://doi.org/10.1016/j.clinph.2017.10.005)
 
-Reference metadata retrieved from PubMed.
+15. Morisson L et al. Postinduction burst suppression and preoperative
+    electroencephalogram markers of a vulnerable brain phenotype in elderly
+    surgical patients. *Anesth Analg* 2026, publish ahead of print 21 December.
+    n = 239 aged ≥ 70, post hoc analysis of the POEGEA randomised trial
+    (NCT04825847), single centre. Exploratory: no power calculation, no
+    multiplicity correction, no external validation, and with 14 delirium events
+    no multivariable adjustment was possible. Full text read, from the copy in
+    the project files; its own reference list was truncated in that copy, so the
+    MAC meta-regression it cites is not identified here.
+    [10.1213/ANE.0000000000008494](https://doi.org/10.1213/ANE.0000000000008494)
+
+Reference metadata retrieved from PubMed, except reference 15, which was read
+from the PDF Steve added to the project files.
 
 Not cited as evidence, but used for the qualitative patterns the model is shaped
 to reproduce: Steve's own anesthesia guide (`eeg.docx`), whose band table, drug

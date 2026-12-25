@@ -495,17 +495,78 @@ export const AROUSAL = {
  * assumptions. They are set so that about 1.3 times the reference exposure
  * starts to suppress in a young adult, which is roughly 1.3 age-adjusted MAC or
  * a deep propofol infusion.
+ *
+ * Morisson 2026 Anesth Analg does measure the *toe* of the curve, which nothing
+ * else here does: among 70+ patients who suppressed after a 1-1.5 mg/kg propofol
+ * induction, the median time with SR > 0 was 48 s (0-104), mean SR 2.1%
+ * (0.0-9.2) and max SR 2.6% (0.0-17.5). So first crossing is a few per cent of a
+ * minute, not a near-flat trace. See `toe` below.
  */
 export const SUPPRESSION = {
   /**
-   * Exposure, in reference units, at which a 50-year-old starts to suppress.
-   * With the age term this puts the threshold near 1.0 age-adjusted MAC at
-   * 90 yr, which is where Schwerin 2024 found the elderly suppressing, and
-   * above 1.5 in a young adult.
+   * Exposure, in reference units, at which a 50-year-old of ordinary
+   * sensitivity starts to suppress. With the age term this puts the threshold
+   * near 1.0 age-adjusted MAC at 90 yr, which is where Schwerin 2024 found the
+   * elderly suppressing, and above 1.5 in a young adult.
    */
   threshold: { value: 1.35, src: 'assumption' },
   steepness: { value: 0.9, src: 'assumption' },
-  max: { value: 0.95, src: 'assumption' }
+  max: { value: 0.95, src: 'assumption' },
+  /**
+   * Softens the first part of the dose-response curve, so that just over the
+   * threshold gives a few per cent suppressed rather than tens. The exposure
+   * above threshold is passed through over^2 / (over + toe) before the tanh, so
+   * the deep end is almost unchanged (62% against 68% at one reference unit
+   * over) while the toe is four times gentler.
+   *
+   * Shape is an assumption; that the toe is shallow is measured, from
+   * Morisson 2026's 2.1% mean SR at a just-suppressing induction dose.
+   */
+  toe: { value: 0.15, src: 'assumption' }
+};
+
+/**
+ * Patient sensitivity to the GABAergic hypnotics: a multiplier on their
+ * effect-site exposure, so a sensitive patient reacts to a standard dose as if
+ * it were a larger one. Depth and burst suppression move together, which is
+ * what was observed.
+ *
+ * Morisson 2026 Anesth Analg, n = 239 aged >= 70, post hoc analysis of the
+ * POEGEA trial (NCT04825847), full text read. After a standardised propofol
+ * induction of 1-1.5 mg/kg, 61/239 (25.5%) showed burst suppression on visually
+ * adjudicated raw EEG. At an indistinguishable weight-based dose (1.31
+ * [1.12-1.58] vs 1.28 [1.11-1.47] mg/kg, P = 0.414) they reached a lowest BIS of
+ * 34 (26-41) against 42 (38-48), P < 0.001, and over the case spent 28 (5-71)
+ * min with SR > 0 against 1 (0-4) min at comparable age-adjusted MAC.
+ *
+ * Two things make this a separate axis from age rather than more of it:
+ *  - Age did not differ between the groups (75 [73-80] vs 76 [73-80],
+ *    P = 0.585). Above 70, age no longer discriminates; the variation is
+ *    between patients.
+ *  - Our age term alone cannot reach the observed behaviour at all. Propofol's
+ *    refBolus is 2.0 mg/kg and the bolus kernel peaks at exactly ce = 1, so
+ *    1.3 mg/kg peaks at ce 0.65, while the threshold is 1.14 at age 75 and 1.01
+ *    at 90. Without this multiplier a standard induction cannot suppress at any
+ *    age, where the paper sees it in one patient in four.
+ *
+ * That the phenotype exists and roughly how deep it goes is measured. The
+ * multiplier itself is an assumption, tuned by driving the real signal chain: a
+ * 1.3 mg/kg propofol induction in a 75-year-old then reaches a measured index of
+ * 35 against the paper's lowest BIS of 34, and suppresses for a while at a mean
+ * ratio of 2.5% against their mean SR of 2.1% and max of 2.6%, while an ordinary
+ * patient of the same age does not suppress at all. What does not match is the
+ * duration: ours runs about 3 min against their median 48 s, because one
+ * effect compartment with a 12 min half-life has no redistribution to end it.
+ *
+ * Nothing published gives a sensitivity distribution, so `vulnerable` is one
+ * representative patient, not a quartile of the population. The multiplier is
+ * applied only to the GABAergic hypnotics, because propofol is what was given;
+ * whether such a patient is also sensitive to dexmedetomidine or ketamine is
+ * untested here.
+ */
+export const SENSITIVITY = {
+  normal: { value: 1.0, src: 'measured' },
+  vulnerable: { value: 1.9, src: 'assumption' }
 };
 
 /**

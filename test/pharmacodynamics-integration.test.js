@@ -15,6 +15,7 @@ import assert from 'node:assert/strict';
 import { Simulation } from '../src/simulation.js';
 import { createPharmacodynamics } from '../src/pharmacodynamics.js';
 import { bandPower } from '../src/spectrum.js';
+import { SENSITIVITY } from '../src/drug-parameters.js';
 
 const mean = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
 
@@ -272,7 +273,15 @@ test('emergence in a 90-year-old on sevoflurane, ketamine and dexmedetomidine', 
   assert.ok(emerging.sr < 1, `emerging sr ${emerging.sr.toFixed(1)}%`);
   assert.ok(emerging.power(0.5, 4) < maintenance.power(0.5, 4), 'slow power falls');
   assert.ok(awakening.index > emerging.index, 'index climbs on the way out');
-  assert.ok(awakening.index > maintenance.index + 15, 'and ends far above depth');
+  // The margin is 10, not 15, and it is squeezed from both ends on purpose.
+  // The soft toe on the suppression curve lifts the maintenance index (the
+  // suppression ratio at 1.6% in a 90-year-old is now 18%, not 27%), and the
+  // loaded dexmedetomidine infusion is still at ce > 1 when the sevoflurane has
+  // long gone, which holds the awakening index down. Both are deliberate.
+  assert.ok(awakening.index > maintenance.index + 10, 'and ends well above depth');
+  // But it does not get near an awake trace, which reads in the 90s here: this
+  // is the dexmedetomidine trap, and it is the point of the case.
+  assert.ok(awakening.index < 70, `still not awake: ${awakening.index.toFixed(1)}`);
 
   // 4. Dexmedetomidine outlasts the sevoflurane, so the patient wakes through
   //    a spindly, low-index picture. The resident's trap on the way out.
@@ -280,4 +289,27 @@ test('emergence in a 90-year-old on sevoflurane, ketamine and dexmedetomidine', 
     source.at(3200).detail.ce.Dexmedetomidine > source.at(3200).detail.ce.Sevoflurane
   );
   assert.ok(source.at(3200).spindle > source.at(1200).spindle);
+});
+
+test('the vulnerable brain reads deeper on the monitor at the same dose', () => {
+  // Morisson 2026, n = 239 aged >= 70: at 1.31 vs 1.28 mg/kg of propofol
+  // (P = 0.414) the patients who burst-suppressed reached a lowest BIS of
+  // 34 (26-41) against 42 (38-48), P < 0.001. The point of this test is that
+  // the divergence is measured off the generated signal, not asserted.
+  const induction = (sensitivity) =>
+    run({
+      patient: { ageYears: 75, weightKg: 75, sensitivity },
+      doses: [{ drug: 'propofol', kind: 'bolus', t: 0, dose: 1.3 }],
+      seconds: 420
+    });
+  const lowest = ({ sim }) =>
+    Math.min(...sim.epochs.map((e) => e.index).filter(Number.isFinite));
+
+  const ordinary = lowest(induction(SENSITIVITY.normal.value));
+  const vulnerable = lowest(induction(SENSITIVITY.vulnerable.value));
+  assert.ok(vulnerable < ordinary - 10, `${vulnerable} vs ${ordinary}`);
+  assert.ok(vulnerable < 45, `vulnerable reaches surgical depth: ${vulnerable}`);
+  // Known mismatch, documented in docs/pharmacodynamics.md: their ordinary
+  // patient reached 42 on a full induction, ours stays lighter than that on
+  // propofol alone, so only the direction and the gap are asserted here.
 });

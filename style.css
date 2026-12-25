@@ -149,6 +149,11 @@ button[aria-pressed=true] { background: var(--accent); border-color: var(--accen
 .case-panel .age { display: flex; align-items: center; gap: 10px; font-weight: 600; }
 .case-panel .age input { flex: 1 1 auto; }
 .case-panel .age output { min-width: 52px; font-variant-numeric: tabular-nums; }
+.case-panel .sensitive {
+  display: flex; align-items: center; gap: 8px;
+  font-size: 13px; color: var(--soft); margin-top: 8px;
+}
+.case-panel .sensitive input { flex: 0 0 auto; }
 .case-panel .mac { font-size: 13px; color: var(--soft); margin-top: 4px; }
 .case-panel .drug {
   display: flex; align-items: stretch; gap: 0;
