@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>EEG monitor simulator</title>
-<meta name="claude:search" content="Teaching simulator of an intraoperative EEG monitor for anesthesia residents, laid out like a SedLine. Choose awake, induction, surgical depth, burst suppression or emergence, and watch four frontal channels, a spectrogram and a simulated index change. Sliders split the signal into slow, delta, theta, alpha, beta and gamma waves.">
+<meta name="claude:search" content="Teaching simulator of an intraoperative EEG monitor for anesthesia residents, laid out like a SedLine. Choose awake, induction, surgical depth, burst suppression or emergence, or run a case with timed propofol, sevoflurane, ketamine, dexmedetomidine and opioid doses, a patient age and surgical events, and watch four frontal channels, a spectrogram and a simulated index change. Sliders split the signal into slow, delta, theta, alpha, beta and gamma waves.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="style.css">
 </head>
@@ -63,7 +63,12 @@
 
   <div class="teach">
     <section class="case" aria-label="Patient state">
+      <div class="seg modes" id="modes" role="group" aria-label="What drives the EEG">
+        <button id="mode-states" type="button" aria-pressed="true">Preset states</button>
+        <button id="mode-case" type="button" aria-pressed="false">Drugs, age and events</button>
+      </div>
       <div id="states" class="states" role="group" aria-label="State"></div>
+      <div id="case-panel" class="case-panel" hidden></div>
       <p id="note"></p>
       <div class="transport" role="group" aria-label="Time">
         <button id="pause" type="button">Pause</button>

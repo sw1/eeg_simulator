@@ -131,3 +131,35 @@ button[aria-pressed=true] { background: var(--accent); border-color: var(--accen
   .device .big b { font-size: 48px; }
   button, select { min-height: 44px; font-size: 16px; }
 }
+
+/* case panel: drugs, age and events */
+.modes { margin-bottom: 10px; }
+.modes button { flex: 1 1 auto; min-height: 40px; font-weight: 600; }
+.case-panel h3 {
+  font-size: 14px; margin: 12px 0 6px; color: var(--soft);
+  text-transform: uppercase; letter-spacing: 0.04em;
+}
+.case-panel .age { display: flex; align-items: center; gap: 10px; font-weight: 600; }
+.case-panel .age input { flex: 1 1 auto; }
+.case-panel .age output { min-width: 52px; font-variant-numeric: tabular-nums; }
+.case-panel .mac { font-size: 13px; color: var(--soft); margin-top: 4px; }
+.case-panel .drug {
+  display: flex; align-items: stretch; gap: 0;
+  border: 1px solid var(--line); border-radius: 8px; overflow: hidden;
+}
+.case-panel .drug button { border: 0; border-radius: 0; }
+.case-panel .drug .dose {
+  width: 62px; border: 0; border-left: 1px solid var(--line); padding: 0 6px;
+  font: inherit; text-align: right; background: var(--paper); color: inherit;
+}
+.case-panel .drug .unit {
+  display: flex; align-items: center; padding: 0 6px;
+  font-size: 12px; color: var(--soft); background: var(--paper);
+}
+.case-panel button.small { min-height: 36px; font-size: 14px; }
+.case-panel .log {
+  margin: 12px 0 0; padding: 0; list-style: none; font-size: 13px;
+  max-height: 148px; overflow-y: auto; border-top: 1px solid var(--line);
+}
+.case-panel .log li { display: flex; gap: 8px; padding: 3px 0; border-bottom: 1px solid var(--line); }
+.case-panel .log span { color: var(--soft); font-variant-numeric: tabular-nums; min-width: 42px; }
