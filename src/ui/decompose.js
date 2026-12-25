@@ -1,8 +1,10 @@
 // the teaching half: one trace per band, their sum, and the sum's spectrum
 import { BANDS } from '../params.js';
 import { FS } from '../generator.js';
+import { headings } from '../heading.js';
 import { psd, toDb } from '../spectrum.js';
 import { fit, FONT } from './canvas.js';
+import { FEATURES } from '../features.js';
 
 export const COLORS = {
   slow: '#5b3f9e',
@@ -14,6 +16,10 @@ export const COLORS = {
   noise: '#5d6b70',
 };
 const INK = '#16242b';
+// which row a detected pattern belongs on. only the patterns that live in one
+// band get a flag: fast activity is spread over beta, gamma and muscle, and
+// bursts gate every row at once, so pointing at a single row would mislead.
+const ROW_OF = { spindle: 'alpha', alpha: 'alpha', theta: 'theta' };
 const SCALES = [1.35, 2, 3, 4.5]; // µV per pixel, shared by every row
 const GREEK = { delta: 'δ', theta: 'θ', alpha: 'α', beta: 'β', gamma: 'γ' };
 const DB = [-20, 30];
@@ -87,16 +93,33 @@ export class Decomposition {
       'The same samples as this channel on the monitor. Uncheck a wave to see what it was contributing.');
   }
 
+  /** shade a slider's track from where it is to where it is heading. a slider
+   *  held by hand is going nowhere, so it gets no shading */
+  #shade(input, to, held) {
+    const lo = Number(input.min);
+    const range = Number(input.max) - lo;
+    const share = (v) => Math.min(1, Math.max(0, (v - lo) / range));
+    const at = share(Number(input.value));
+    const end = held ? at : share(to);
+    const moving = Math.abs(end - at) > 0.01;
+    input.classList.toggle('moving', moving);
+    input.style.setProperty('--at', at);
+    input.style.setProperty('--to', moving ? end : at);
+  }
+
   /** show the params in force; sliders follow the state until moved by hand */
   sync() {
     this.sim.refresh();
+    const to = headings(this.sim.source, this.sim.t);
     for (const { key } of BANDS) {
       const c = this.controls[key];
       const b = this.sim.unmuted.bands[key];
       for (const [field, unit, digits] of [['amp', 'µV', 1], ['freq', 'Hz', key === 'slow' ? 2 : 1]]) {
         const input = c[field];
         if (document.activeElement !== input || !input.matches(':active')) input.value = b[field];
-        input.parentElement.classList.toggle('held', this.sim.overrides[key]?.[field] !== undefined);
+        const byHand = this.sim.overrides[key]?.[field] !== undefined;
+        input.parentElement.classList.toggle('held', byHand);
+        this.#shade(input, to[`${field}-${key}`], byHand);
         input.parentElement.querySelector('output').textContent = `${b[field].toFixed(digits)} ${unit}`;
       }
       c.on.checked = !this.sim.muted.has(key);
@@ -108,6 +131,7 @@ export class Decomposition {
       this.supp.value = Math.round(100 * supp);
     }
     this.supp.parentElement.classList.toggle('held', held);
+    this.#shade(this.supp, 100 * to.supp, held);
     $('supp-out').textContent = `${Math.round(100 * supp)}%`;
 
     let note = '';
@@ -122,6 +146,7 @@ export class Decomposition {
       note += 'With waves switched off, the index and spectral edge describe only what is left.';
     }
     $('by-hand').textContent = note;
+    $('release').disabled = !(Object.keys(this.sim.overrides).length || held || this.sim.muted.size);
   }
 
   only(keys) {
@@ -134,7 +159,9 @@ export class Decomposition {
     this.sync();
   }
 
+  /** undo everything set by hand here: sliders, suppression, waves off */
   release() {
+    this.sim.muted.clear();
     this.sim.overrides = {};
     this.sim.scalars = {};
     this.sync();
@@ -163,6 +190,7 @@ export class Decomposition {
     for (const { key } of BANDS) {
       const x = this.sim.recentComponent(key, this.channel, n, end);
       this.#wave(this.controls[key].canvas, x, COLORS[key], this.magnify);
+      this.#flag(this.controls[key].canvas, key);
     }
     const noise = new Float32Array(n);
     for (const key of ['background', 'emg', 'blink']) {
@@ -171,6 +199,28 @@ export class Decomposition {
     this.#wave(this.noise, noise, COLORS.noise, this.magnify);
     this.#wave(this.sum, this.sim.recent(this.channel, n, end), INK, false, true);
     this.#spectrum();
+  }
+
+  /** name the pattern the detectors found in this band, if any. deliberately
+   *  unlike the chip on the sweep: a bar and a word, no box, because this row
+   *  is the recipe rather than what a monitor would hand you */
+  #flag(canvas, key) {
+    if (!this.labels?.on) return;
+    const found = this.sim.features.filter(
+      (f) => ROW_OF[f.key] === key && this.labels.show.has(f.key),
+    );
+    if (!found.length) return;
+    // not fit(), which would clear the wave just drawn; the context keeps the
+    // transform fit() set, so these are css pixels
+    const g = canvas.getContext('2d');
+    const h = canvas.clientHeight;
+    const feature = FEATURES.find((f) => f.key === found[0].key);
+    const hidden = this.labels.quiz && !this.labels.revealed.has(feature.key);
+    g.fillStyle = feature.color;
+    g.fillRect(0, 4, 3, h - 8);
+    g.font = `600 12px ${FONT}`;
+    g.textAlign = 'left';
+    g.fillText(hidden ? 'Pattern found' : feature.label, 8, 14);
   }
 
   #wave(canvas, x, color, magnify, bar = false) {
