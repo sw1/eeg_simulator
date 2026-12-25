@@ -63,6 +63,7 @@ export class EegGenerator {
     this.emgState = new Float64Array(2 * N_CH);
     this.gate = 1;
     this.suppressed = false;
+    this.flatSamples = 0; // running count of samples made while suppressed
     this.episode = { progress: 0, scale: 1 };
     this.spindle = { age: 10, next: 2, length: 1 };
     this.blink = { age: 1, size: 0 };
@@ -102,6 +103,7 @@ export class EegGenerator {
 
     for (let i = 0; i < n; i++) {
       const gate = this.#stepSuppression(p.suppression, dt);
+      if (this.suppressed) this.flatSamples += 1;
       const spindle = 1 - p.spindle * (1 - this.#stepSpindle(dt));
 
       for (let b = 0; b < N_BANDS; b++) {

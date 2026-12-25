@@ -52,8 +52,13 @@ export class Metrics {
     this.index = NaN;
   }
 
-  /** windows: last WINDOW_S of each channel, ending with the new epoch */
-  push(windows) {
+  /**
+   * windows: last WINDOW_S of each channel, ending with the new epoch.
+   * flatKnown: suppressed samples in the new epoch, passed only when waves
+   * have been switched off by hand. amplitude cannot then tell suppression
+   * from a missing wave, so the generator's own burst state is used instead.
+   */
+  push(windows, flatKnown = null) {
     const nNew = Math.round(EPOCH_S * FS);
     const fresh = windows.map((w) => w.subarray(Math.max(0, w.length - nNew)));
     const artifact = fresh.some((w) => w.some((v) => Math.abs(v) > ARTIFACT_UV));
@@ -68,7 +73,8 @@ export class Metrics {
     const right = average(specs[1], specs[3]);
     const both = average(left, right);
 
-    const flat = (this.flat[0].push(fresh[0]) + this.flat[1].push(fresh[1])) / 2;
+    const measured = (this.flat[0].push(fresh[0]) + this.flat[1].push(fresh[1])) / 2;
+    const flat = flatKnown ?? measured;
     this.epochs.push({
       flat,
       artifact,

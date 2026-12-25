@@ -21,6 +21,7 @@ export class Simulation {
     this.comps = COMPONENTS.map(() => CHANNELS.map(() => new Float32Array(RING_N)));
     this.epochs = [];
     this.epochCount = 0;
+    this.flatSeen = 0;
     this.overrides = {}; // band -> { amp?, freq? }, set by the sliders
     this.muted = new Set();
     this.params = this.#resolve();
@@ -66,7 +67,12 @@ export class Simulation {
   }
 
   #closeEpoch() {
-    const m = this.metrics.push(this.channels.map((_, ch) => this.recent(ch, WINDOW_N)));
+    const flat = this.generator.flatSamples - this.flatSeen;
+    this.flatSeen = this.generator.flatSamples;
+    const m = this.metrics.push(
+      this.channels.map((_, ch) => this.recent(ch, WINDOW_N)),
+      this.muted.size ? Math.min(flat, EPOCH_N) : null,
+    );
     const keep = Math.ceil(DSA_HZ / m.left.df) + 1;
     this.epochs.push({
       ...m,

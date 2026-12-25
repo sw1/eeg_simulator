@@ -33,6 +33,9 @@ JavaScript modules from `file://`. Any static host, such as GitHub Pages, does.
 Every number and both spectrograms are measured from the generated samples.
 Nothing is drawn from the settings, so the index can be fooled as a real one is.
 
+One exception: while waves are switched off by hand, the suppression ratio uses the
+simulator's own burst state, because a trace missing its waves looks flat.
+
 ## How it fits together
 
 | File | Role |
