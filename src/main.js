@@ -4,6 +4,7 @@ import { StateSource, STATES } from './states.js';
 import { Monitor, clockText } from './ui/monitor.js';
 import { Decomposition } from './ui/decompose.js';
 import { CasePanel } from './ui/case-panel.js';
+import { FEATURES } from './features.js';
 
 const SPEEDS = [1, 5, 20];
 const WINDOWS = [2, 5, 10, 20, 60]; // minutes
@@ -192,6 +193,52 @@ $('all-on').addEventListener('click', () => waves.allOn());
 $('release').addEventListener('click', () => waves.release());
 $('hold').addEventListener('click', () => {
   $('hold').textContent = waves.toggleKept() ? 'Remove dashed curve' : 'Keep this curve to compare';
+});
+
+// pattern labels: the switches live here, the drawing in the monitor and the
+// spectrum, and the detecting in src/features.js
+const labels = monitor.labels;
+waves.labels = labels;
+for (const f of FEATURES) {
+  labels.show.add(f.key);
+  const box = document.createElement('label');
+  box.className = 'kind';
+  box.innerHTML = `<input type="checkbox" checked><i style="background:${f.color}"></i>${f.label}`;
+  const input = box.querySelector('input');
+  input.setAttribute('aria-label', `Mark ${f.label.toLowerCase()}`);
+  input.addEventListener('change', () => {
+    if (input.checked) labels.show.add(f.key);
+    else labels.show.delete(f.key);
+  });
+  $('label-kinds').append(box);
+}
+$('label-on').addEventListener('change', () => {
+  labels.on = $('label-on').checked;
+  if (!labels.on) $('label-tip').hidden = true;
+});
+$('label-quiz').addEventListener('change', () => {
+  labels.quiz = $('label-quiz').checked;
+  labels.revealed.clear();
+});
+
+function chipUnder(event) {
+  const box = $('eeg').getBoundingClientRect();
+  return monitor.chipAt(event.clientX - box.left, event.clientY - box.top);
+}
+$('eeg').addEventListener('mousemove', (event) => {
+  const chip = chipUnder(event);
+  const tip = $('label-tip');
+  tip.hidden = !chip;
+  if (chip) {
+    tip.textContent = chip.hidden
+      ? 'Click to see what this is, and why.'
+      : `${chip.feature.label}: ${chip.feature.evidence}`;
+  }
+});
+$('eeg').addEventListener('mouseleave', () => { $('label-tip').hidden = true; });
+$('eeg').addEventListener('click', (event) => {
+  const chip = chipUnder(event);
+  if (chip?.hidden) labels.revealed.add(chip.key);
 });
 
 let last = performance.now();

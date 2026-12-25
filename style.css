@@ -116,6 +116,17 @@ button[aria-pressed=true] { background: var(--accent); border-color: var(--accen
 .sliders input { width: 100%; accent-color: var(--c); height: 24px; margin: 0; }
 .sliders output { font-variant-numeric: tabular-nums; }
 .sliders .held output { font-weight: 700; }
+.tip {
+  position: absolute; top: 8px; right: 8px; max-width: 320px; padding: 6px 9px;
+  border-radius: 6px; background: #0b1420f2; color: #e8ecee; font-size: 13px;
+  border: 1px solid #33424f; pointer-events: none;
+}
+.labels { margin: 4px 0 10px; font-size: 15px; }
+.labels summary { cursor: pointer; min-height: 32px; }
+.labels .mac { font-size: 13px; color: var(--soft); margin: 4px 0 0; max-width: 70ch; }
+.labels .tools label { font-size: 14px; }
+.labels .kind { display: inline-flex; align-items: center; gap: 6px; }
+.labels .kind i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
 .tools label.supp input[type=range] { width: 124px; height: 24px; accent-color: var(--accent); }
 .tools label.supp output { min-width: 40px; font-variant-numeric: tabular-nums; }
 .tools label.supp.held output { font-weight: 700; }

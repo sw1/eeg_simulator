@@ -261,6 +261,23 @@ export class Decomposition {
         g.fillText(narrow ? GREEK[key] : label, x((lo + hi) / 2), h - 4);
       }
     }
+    // a caret on the peak a detector is pointing at, so the label on the
+    // monitor and the hump in the spectrum are visibly the same thing
+    for (const f of this.sim.features) {
+      if (!this.labels?.on || !this.labels.show.has(f.key) || !f.hz) continue;
+      const px = x(f.hz);
+      const py = y(toDb(this.avg[Math.round(f.hz / this.df)] ?? 0)) - 10;
+      g.fillStyle = INK;
+      g.beginPath();
+      g.moveTo(px, py + 7);
+      g.lineTo(px - 5, py);
+      g.lineTo(px + 5, py);
+      g.fill();
+      if (!(this.labels.quiz && !this.labels.revealed.has(f.key))) {
+        g.textAlign = 'center';
+        g.fillText(`${f.hz.toFixed(1)} Hz`, px, py - 4);
+      }
+    }
     if (this.kept) {
       g.strokeStyle = INK;
       g.lineWidth = 2;

@@ -36,6 +36,11 @@ JavaScript modules from `file://`. Any static host, such as GitHub Pages, does.
   not a wave, so no amount of slow delta produces it: it is what makes the black
   columns and the suppression ratio.
 - A live power spectrum, with a curve you can keep for comparison.
+- Markers for the patterns worth teaching: spindles, a steady alpha, a theta
+  hump, fast activity and bursts. They are detected from the drawn signal by
+  `src/features.js`, never read from the patient state, so they can be wrong
+  where a monitor would be. Off by default, one switch per pattern, and a quiz
+  setting that hides the name until you click the marker.
 
 Every number and both spectrograms are measured from the generated samples.
 Nothing is drawn from the settings, so the index can be fooled as a real one is.
@@ -48,6 +53,7 @@ simulator's own burst state, because a trace missing its waves looks flat.
 | File | Role |
 | --- | --- |
 | `src/params.js` | the parameter interface, with units, limits and defaults |
+| `src/features.js` | pattern detectors for the teaching labels |
 | `src/states.js` | preset states as a parameter source |
 | `src/generator.js` | parameters in, samples out; no DOM, seeded |
 | `src/spectrum.js` | multitaper spectrum, band power, spectral edge |
