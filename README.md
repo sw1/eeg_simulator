@@ -1,4 +1,69 @@
 # EEG simulator
 
 A browser-based teaching simulator of an intraoperative EEG monitor, for
-anesthesia residents. For teaching only, not for clinical use.
+anesthesia residents. The screen follows the layout of the Masimo SedLine.
+
+**For teaching only, not for clinical use.** The index is a simulation, not
+Masimo's PSi algorithm, which is proprietary. This project is not affiliated
+with Masimo.
+
+![Surgical depth](docs/surgical-depth.png)
+
+## Run it
+
+Needs [Node](https://nodejs.org) 20 or later. Nothing to install.
+
+```bash
+npm start   # then open http://localhost:8000
+npm test
+```
+
+Opening `index.html` directly does not work, because browsers do not load
+JavaScript modules from `file://`. Any static host, such as GitHub Pages, does.
+
+## What it does
+
+- Four frontal channels (L1, R1, L2, R2), left and right spectrograms, asymmetry,
+  spectral edge, EMG, suppression ratio and artifact.
+- States: awake, induction, surgical depth, burst suppression and emergence.
+- The trace split into slow, delta, theta, alpha, beta and gamma waves, with
+  amplitude and frequency sliders. The rows add up to the trace exactly.
+- A live power spectrum, with a curve you can keep for comparison.
+
+Every number and both spectrograms are measured from the generated samples.
+Nothing is drawn from the settings, so the index can be fooled as a real one is.
+
+## How it fits together
+
+| File | Role |
+| --- | --- |
+| `src/params.js` | the parameter interface, with units, limits and defaults |
+| `src/states.js` | preset states as a parameter source |
+| `src/generator.js` | parameters in, samples out; no DOM, seeded |
+| `src/spectrum.js` | multitaper spectrum, band power, spectral edge |
+| `src/metrics.js` | index, suppression ratio, EMG and artifact from samples |
+| `src/simulation.js` | clock, history and slider overrides |
+| `src/ui/`, `src/main.js` | the screen |
+
+To add drugs, age or events, write a source: any object with `at(t)`, where `t`
+is simulated seconds, that returns the fields it models.
+
+```js
+const source = {
+  at: (t) => ({
+    bands: { alpha: { amp: 8, freq: 10 }, delta: { amp: 9 } },
+    suppression: 0,
+  }),
+};
+sim.setSource(source);
+```
+
+## Limits
+
+- Band amplitudes, state timings and the index constants are hand-set to
+  reproduce textbook patterns. They are not fitted to patient recordings.
+- Decibels are relative to 1 µV²/Hz, so the default color range (-15 to 20 dB)
+  differs from the real monitor's.
+- Trends and spectrogram share one time window here. The real monitor always
+  shows 20 minutes of spectrogram.
+- The spectral edge covers 0.5 to 30 Hz.

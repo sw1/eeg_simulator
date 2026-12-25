@@ -1,0 +1,158 @@
+import { FS, CHANNELS } from './generator.js';
+import { Simulation } from './simulation.js';
+import { StateSource, STATES } from './states.js';
+import { Monitor, clockText } from './ui/monitor.js';
+import { Decomposition } from './ui/decompose.js';
+
+const SPEEDS = [1, 5, 20];
+const WINDOWS = [2, 5, 10, 20, 60]; // minutes
+const SENSITIVITIES = [1, 2, 3, 4, 5, 10, 25, 50]; // µV/mm, from the manual
+const $ = (id) => document.getElementById(id);
+
+let speed = 1;
+let paused = false;
+let cursor = 0; // newest sample on screen
+
+/** a case already under way, so the spectrogram has something to show */
+function newCase(sim, source) {
+  sim.advance(90);
+  source.select('induction', sim.t);
+  sim.advance(330);
+  source.select('surgical', sim.t);
+  sim.advance(60);
+}
+
+const source = new StateSource('awake');
+const sim = new Simulation({ source, seed: Date.now() % 1e9 });
+newCase(sim, source);
+const monitor = new Monitor(sim);
+const waves = new Decomposition(sim);
+cursor = sim.n;
+
+function press(group, active) {
+  for (const b of group.children) b.setAttribute('aria-pressed', String(b === active));
+}
+
+function chooseState(key) {
+  source.select(key, sim.t);
+  showState();
+}
+
+function showState() {
+  const i = STATES.indexOf(source.state);
+  press($('states'), $('states').children[i]);
+  $('note').textContent = source.state.note;
+}
+
+for (const s of STATES) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.textContent = s.label;
+  b.addEventListener('click', () => chooseState(s.key));
+  $('states').append(b);
+}
+showState();
+
+for (const s of SPEEDS) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.textContent = `${s}×`;
+  b.setAttribute('aria-label', `${s} times real speed`);
+  b.addEventListener('click', () => {
+    speed = s;
+    cursor = sim.n;
+    press($('speeds'), b);
+    $('speed-flag').textContent = s > 1 ? `${s}× speed, traces sampled` : '';
+  });
+  $('speeds').append(b);
+}
+press($('speeds'), $('speeds').children[0]);
+
+$('pause').addEventListener('click', () => {
+  paused = !paused;
+  $('pause').textContent = paused ? 'Resume' : 'Pause';
+  $('hint').textContent = paused
+    ? 'Paused. Slider changes show up in the waves once you resume.' : '';
+});
+$('skip').addEventListener('click', () => {
+  sim.advance(60);
+  cursor = sim.n;
+});
+// a reload is the simplest full reset, and gives a new random seed
+$('restart').addEventListener('click', () => location.reload());
+
+$('chart-speed').addEventListener('click', () => {
+  monitor.settings.speed = monitor.settings.speed === 30 ? 15 : 30;
+});
+$('sensitivity').addEventListener('click', () => {
+  const i = SENSITIVITIES.indexOf(monitor.settings.uvPerMm);
+  monitor.settings.uvPerMm = SENSITIVITIES[(i + 1) % SENSITIVITIES.length];
+});
+$('view').addEventListener('click', () => {
+  const analog = !monitor.settings.analog;
+  monitor.settings.analog = analog;
+  $('gauges').hidden = !analog;
+  document.querySelector('.params').hidden = analog;
+  $('view').textContent = analog ? 'Trend view' : 'Analog view';
+});
+
+function zoom(step) {
+  const i = WINDOWS.indexOf(monitor.settings.windowMin) + step;
+  monitor.settings.windowMin = WINDOWS[Math.max(0, Math.min(WINDOWS.length - 1, i))];
+  $('window').textContent = `${monitor.settings.windowMin} min`;
+}
+$('zoom-in').addEventListener('click', () => zoom(-1));
+$('zoom-out').addEventListener('click', () => zoom(1));
+zoom(0);
+
+function options(id, values, unit, key) {
+  for (const v of values) $(id).add(new Option(`${v}${unit}`.replace('-', '−'), v));
+  $(id).value = monitor.settings[key];
+  $(id).addEventListener('change', () => { monitor.settings[key] = Number($(id).value); });
+}
+options('db-hi', [5, 10, 15, 20, 25, 30, 35, 40], ' dB', 'dbHi');
+options('db-lo', [-40, -35, -30, -25, -20, -15, -10, -5], ' dB', 'dbLo');
+options('hz-max', [], '', 'hzMax');
+$('settings-open').addEventListener('click', () => { $('settings').hidden = !$('settings').hidden; });
+$('settings-close').addEventListener('click', () => { $('settings').hidden = true; });
+
+CHANNELS.forEach((name, i) => $('channel').add(new Option(name, i)));
+$('channel').addEventListener('change', () => {
+  waves.setChannel(Number($('channel').value));
+  $('hold').textContent = 'Keep this curve to compare';
+});
+$('span').addEventListener('change', () => { waves.span = Number($('span').value); });
+$('magnify').addEventListener('change', () => { waves.magnify = $('magnify').checked; });
+$('alpha-delta').addEventListener('click', () => waves.only(['alpha', 'slow', 'delta']));
+$('all-on').addEventListener('click', () => waves.allOn());
+$('release').addEventListener('click', () => waves.release());
+$('hold').addEventListener('click', () => {
+  $('hold').textContent = waves.toggleKept() ? 'Remove dashed curve' : 'Keep this curve to compare';
+});
+
+let last = performance.now();
+let lastSync = 0;
+function frame(now) {
+  // after a hidden tab or a stall, carry on instead of catching up
+  const dt = Math.min(0.1, (now - last) / 1000);
+  last = now;
+  if (!paused) {
+    sim.advance(dt * speed);
+    if (speed === 1) cursor = sim.n;
+    else {
+      // when sped up, show stretches at true speed and jump ahead between
+      // them; a sweep running at 20x would be unreadable
+      cursor += Math.round(dt * FS);
+      if (sim.n - cursor > 30 * FS) cursor = sim.n - 4 * FS;
+    }
+  }
+  if (now - lastSync > 200) {
+    waves.sync();
+    $('clock').textContent = clockText(sim.t);
+    lastSync = now;
+  }
+  monitor.draw(cursor);
+  waves.draw(cursor);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);

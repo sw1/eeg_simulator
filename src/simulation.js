@@ -1,0 +1,99 @@
+// ties a source, the generator and the metrics to one simulated clock.
+import { BAND_KEYS, resolveParams } from './params.js';
+import { FS, CHANNELS, COMPONENTS, EegGenerator } from './generator.js';
+import { Metrics, EPOCH_S, WINDOW_S } from './metrics.js';
+
+const BLOCK = 25; // params are refreshed every 0.1 s
+const EPOCH_N = Math.round(EPOCH_S * FS);
+const WINDOW_N = Math.round(WINDOW_S * FS);
+const RING_N = 60 * FS;
+const MAX_EPOCHS = 7200 / EPOCH_S; // 2 h, as on the monitor
+export const DSA_HZ = 40;
+
+export class Simulation {
+  constructor({ source, seed = 1 } = {}) {
+    this.source = source;
+    this.generator = new EegGenerator({ seed });
+    this.metrics = new Metrics();
+    this.n = 0; // samples made so far
+    this.debt = 0;
+    this.channels = CHANNELS.map(() => new Float32Array(RING_N));
+    this.comps = COMPONENTS.map(() => CHANNELS.map(() => new Float32Array(RING_N)));
+    this.epochs = [];
+    this.epochCount = 0;
+    this.overrides = {}; // band -> { amp?, freq? }, set by the sliders
+    this.muted = new Set();
+    this.params = this.#resolve();
+  }
+
+  get t() {
+    return this.n / FS;
+  }
+
+  setSource(source) {
+    this.source = source;
+  }
+
+  /** params in force now: source, then slider overrides, then muted bands */
+  #resolve() {
+    const p = resolveParams(this.source.at(this.t));
+    for (const key of BAND_KEYS) {
+      Object.assign(p.bands[key], this.overrides[key]);
+    }
+    this.unmuted = resolveParams(p);
+    for (const key of BAND_KEYS) {
+      if (this.muted.has(key)) p.bands[key].amp = 0;
+    }
+    return resolveParams(p);
+  }
+
+  refresh() {
+    this.params = this.#resolve();
+  }
+
+  advance(seconds) {
+    this.debt += seconds * FS;
+    while (this.debt >= BLOCK) {
+      this.debt -= BLOCK;
+      this.params = this.#resolve();
+      const { comps, channels } = this.generator.step(this.params, BLOCK);
+      const at = this.n % RING_N; // RING_N is a multiple of BLOCK, so no wrap
+      channels.forEach((x, ch) => this.channels[ch].set(x, at));
+      comps.forEach((c, k) => c.forEach((x, ch) => this.comps[k][ch].set(x, at)));
+      this.n += BLOCK;
+      if (this.n % EPOCH_N === 0 && this.n >= WINDOW_N) this.#closeEpoch();
+    }
+  }
+
+  #closeEpoch() {
+    const m = this.metrics.push(this.channels.map((_, ch) => this.recent(ch, WINDOW_N)));
+    const keep = Math.ceil(DSA_HZ / m.left.df) + 1;
+    this.epochs.push({
+      ...m,
+      t: this.t,
+      df: m.left.df,
+      left: Float32Array.from(m.left.power.subarray(0, keep)),
+      right: Float32Array.from(m.right.power.subarray(0, keep)),
+    });
+    this.epochCount += 1;
+    if (this.epochs.length > MAX_EPOCHS) this.epochs.shift();
+  }
+
+  /** copy n samples ending at sample `end` from a ring; missing ones are 0 */
+  #read(ring, n, end = this.n) {
+    const out = new Float32Array(n);
+    const oldest = Math.max(0, this.n - RING_N);
+    for (let i = Math.max(0, oldest - (end - n)); i < n; i++) {
+      out[i] = ring[(end - n + i) % RING_N];
+    }
+    return out;
+  }
+
+  recent(ch, n, end) {
+    return this.#read(this.channels[ch], n, end);
+  }
+
+  recentComponent(key, ch, n, end) {
+    return this.#read(this.comps[COMPONENTS.indexOf(key)][ch], n, end);
+  }
+}
