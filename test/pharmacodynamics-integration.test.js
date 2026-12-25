@@ -115,6 +115,51 @@ test('ketamine: the index reads high while the patient is anesthetised', () => {
   assert.ok(ket.avg('sr') < 1, 'and no suppression at any depth');
 });
 
+test('ketamine added to a volatile moves the index up, not down', () => {
+  // The direction a processed index moves on an adjunct dose, and for a long
+  // time this model got it backwards: ketamine's own slow-delta gain piled onto
+  // an untouched volatile delta while its measured beta decrement, which was
+  // measured against an awake baseline and not against a volatile, came off the
+  // numerator. Both are now handled by one attenuation across every band.
+  const sevoDose = { drug: 'sevoflurane', kind: 'inhaled', t: 0, percent: 2.6 };
+  const base = run({ patient: MIDDLE_AGED, seconds: 780, doses: [sevoDose] });
+  const plus = run({
+    patient: MIDDLE_AGED,
+    seconds: 780,
+    doses: [sevoDose, { drug: 'ketamine', kind: 'bolus', t: 600, dose: 1.5 }]
+  });
+  assert.ok(
+    plus.avg('index') > base.avg('index') + 10,
+    `adjunct ketamine ${plus.avg('index').toFixed(0)} vs volatile alone ${base
+      .avg('index')
+      .toFixed(0)}`
+  );
+  assert.ok(plus.power(16, 45) > base.power(16, 45), 'measured fast activity returns');
+  assert.ok(plus.source.at(770).detail.sedation > 0.7, 'still unconscious');
+});
+
+test('a volatile alone at about 1 age-adjusted MAC reads at surgical depth', () => {
+  // Morisson 2026 measured a mean BIS of 46.2 at 1.00 age-adjusted MAC and 47.0
+  // at 1.04 in patients over 70. Sevoflurane alone used to read near 59 at the
+  // same exposure because the volatiles were given 4 dB more beta and 3 dB more
+  // gamma than propofol, so a volatile and propofol now have to land together.
+  const sevo = run({
+    patient: NONAGENARIAN,
+    seconds: 1800,
+    doses: [{ drug: 'sevoflurane', kind: 'inhaled', t: 0, percent: 1.5 }]
+  });
+  assert.ok(
+    Math.abs(sevo.source.at(1790).detail.ceGaba - 1) < 0.1,
+    `exposure ${sevo.source.at(1790).detail.ceGaba.toFixed(2)}`
+  );
+  assert.ok(sevo.avg('index') > 40 && sevo.avg('index') < 56, `index ${sevo.avg('index')}`);
+  const prop = propofolCase();
+  assert.ok(
+    Math.abs(sevo.avg('index') - prop.avg('index')) < 15,
+    `volatile ${sevo.avg('index').toFixed(0)} vs propofol ${prop.avg('index').toFixed(0)}`
+  );
+});
+
 test('dexmedetomidine: the index reads low, with spindles above propofol alpha', () => {
   const dex = run({
     patient: MIDDLE_AGED,

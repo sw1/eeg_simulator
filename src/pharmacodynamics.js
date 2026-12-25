@@ -451,8 +451,8 @@ export function createPharmacodynamics(spec = {}) {
       raw.stimulus * Math.exp(-AROUSAL.opioidBlunting.value * eOpioid);
 
     // 3. Band changes, in dB of power, summed across mechanisms.
-    //    Ketamine attenuates the GABAergic slow/theta/alpha pattern rather than
-    //    simply adding to it; see DRUGS.ketamine.gabaAttenuation.
+    //    Ketamine attenuates the whole GABAergic signature rather than simply
+    //    adding to it; see DRUGS.ketamine.gabaAttenuation.
     const ketAtten =
       1 - DRUGS.ketamine.gabaAttenuation.value * Math.min(1, eKetamine);
     const db = {};
@@ -463,9 +463,17 @@ export function createPharmacodynamics(spec = {}) {
           gabaDb += (w.ce / ceGaba) * w.drug.bands[band].value;
         }
         gabaDb *= eGaba;
-        if (band === 'slow' || band === 'theta' || band === 'alpha') {
-          gabaDb *= ketAtten;
-        }
+        // Every band, not only slow, theta and alpha. Two reasons, both from
+        // the papers. Slow and delta are one band in Akeju 2016 and in Akeju
+        // 2014, so attenuating slow while leaving delta alone was an artefact
+        // of this model's finer band split: an adjunct dose used to pile its
+        // own +3.9 dB onto an untouched volatile delta and drive the index the
+        // wrong way. And the GABAA arm of Akeju 2016 reports ketamine
+        // *producing* 13-40 Hz oscillations on top of a volatile, which in
+        // this model is the volatile's own beta and gamma deficit being
+        // relieved: those entries are negative, so the same factor lifts them
+        // back towards awake. One mechanism, one coefficient, six bands.
+        gabaDb *= ketAtten;
       }
       // Each opioid carries its own table. They used to share fentanyl's, which
       // gave an ordinary remifentanil bolus the EEG of a 30 µg/kg fentanyl load.

@@ -116,8 +116,8 @@ phase.
 | delta | +10.0 dB | assumption |
 | theta | +7.0 dB | measured |
 | alpha | +8.0 dB | assumption |
-| beta | −4.0 dB | assumption (direction measured) |
-| gamma | −11.0 dB | assumption |
+| beta | −7.0 dB | assumption (direction measured) |
+| gamma | −13.0 dB | assumption |
 | alpha peak | 9.2 Hz | measured |
 | MAC at age 40 | 2.05 % (iso 1.17, des 6.6) | opinion |
 | wash-in half-life | 2.0 min | assumption |
@@ -130,6 +130,17 @@ higher theta (4–8 Hz) and beta (12–25 Hz) power than propofol at similar slo
 and alpha power; a theta coherence peak at 4.9 ± 0.6 Hz that propofol does not
 show. That last point is the one Steve's guide makes about 1.0 MAC filling in
 the gap between the bands.
+
+**Why beta and gamma moved.** Those two entries were −4.0 and −11.0 dB, which
+is 4 dB and 3 dB clear of propofol's. Only the ordering is measured, not the
+gap, and a gap that size left a volatile alone reading about ten index points
+lighter than propofol at the same effect-site exposure: 1.9% at age 50 read 58
+and 1.5% in a 90-year-old read 59, where Morisson 2026 measured a mean BIS of
+46.2 at 1.00 age-adjusted MAC in that age group. Narrowed to 1 dB, the same
+doses read 48 and 50, and propofol at 100 µg/kg/min reads 49. The bulk of the
+sevoflurane-versus-propofol difference now sits where it is actually measured,
+in theta (+7 against +2 dB) and in the alpha peak frequency, not in a guessed
+beta gap. Nothing tagged `measured` changed.
 
 Olofsen 2002 Anesthesiology, n = 36, abstract read: sevoflurane t½ke0
 1.91 ± 0.26 min from the 95% spectral edge, with C50 1.48 ± 0.12% and E_MIN
@@ -169,17 +180,25 @@ Two caveats worth teaching from:
   spectrogram is not that ketamine's gamma is high in absolute terms but that it
   is high *compared with propofol or a volatile*, where gamma is far down. The
   model reproduces that ordering, and the tests assert it that way.
-- **Known failure, measured on main at f1755a3: an adjunct dose moves the index
-  the wrong way.** Ketamine added to a steady volatile *lowers* the simulated
-  index, from 52 to 37 at 2.6% sevoflurane in a 50-year-old, where clinically a
-  processed index rises on an adjunct dose. The cause is in the measured table
-  itself rather than in a tuning choice: the gains are in slow, delta and theta,
-  which are the denominator of the index, the measured −5.7 dB in beta takes 20
-  to 30 Hz with it, and gamma gains only +1.8 dB, so the numerator falls while
-  the denominator rises. Ketamine as the sole anaesthetic still reads 85 against
-  propofol's 36 at surgical depth, which is the ordering the tests assert and the
-  one the teaching guide uses. The adjunct direction is not fixed here, and the
-  Teaching guide tab says so.
+- **An adjunct dose used to move the index the wrong way, and no longer does.**
+  Ketamine added to a steady volatile *lowered* the simulated index, from 52 to
+  37 at 2.6% sevoflurane in a 50-year-old, where clinically a processed index
+  rises. The measured table was not at fault. Two things in the code around it
+  were. First, `gabaAttenuation` reduced the anaesthetic's slow, theta and alpha
+  power but left its delta alone, although Akeju 2016 and Akeju 2014 both report
+  slow and delta as one band: the split into two is this model's own, so
+  attenuating one half of it and not the other was an artefact, and an adjunct
+  dose piled its own +3.9 dB onto an untouched volatile delta. Second, the
+  −5.7 dB in beta is measured against an *awake* baseline in a patient given
+  ketamine alone; subtracting it from a volatile's already-reduced beta says the
+  opposite of what the GABAA arm of the same paper reports, which is ketamine
+  *producing* 13–40 Hz oscillations on top of isoflurane or desflurane. Both are
+  now one rule: the attenuation applies to every band, and because the
+  volatile's beta and gamma entries are negative, the same factor lifts them
+  back towards awake. Measured after the change, on three seeds: 2.6%
+  sevoflurane alone reads 39–41, and a 1.5 mg/kg adjunct bolus takes it to 60.
+  Ketamine as the sole anaesthetic is unmoved at 88 against propofol's 36, so
+  the ordering the tests and the teaching guide rely on is unchanged.
 - The transient **gamma burst** pattern immediately after the bolus is larger
   (slow-delta +6.9 dB, gamma +7.5 dB) and alternates on a roughly 1 Hz cycle.
   This module does not reproduce it as a separate state. That is a real gap.
@@ -398,12 +417,15 @@ at that age, against the 46.2 and 47.0 Morisson 2026 measured at 1.00 and 1.04
 aaMAC in the same age group, and nothing was tuned for it. But that window also
 carries about 8% suppression and the residue of a 1.0 mg/kg propofol induction
 and 2 µg/kg of fentanyl. Re-measured on main at f1755a3, **sevoflurane alone at
-the same age-adjusted MAC in the same patient reads nearer 58**, and 1.8% in a
-50-year-old (0.94 aaMAC) reads 68. So the agreement is between two
-multi-drug cases, not between a volatile dose-response and theirs, and the
-volatile alone looks light at 1 MAC. Their mean BIS is a whole-case average that
-includes opioid and suppression too, so the comparison is not meaningless; it is
-just not the clean check the earlier wording claimed.
+the same age-adjusted MAC in the same patient read nearer 58**, and 1.8% in a
+50-year-old read 60. So the agreement was between two multi-drug cases, not
+between a volatile dose-response and theirs, and the volatile alone looked light
+at 1 MAC. That gap has since been closed from the volatile's side rather than by
+touching the index: see *Why beta and gamma moved* under Sevoflurane. Sevoflurane
+alone now reads 46 at 1.6% in the 90-year-old and 48 at 1.9% in a 50-year-old,
+so the dose-response and the integration case agree with each other as well as
+with the paper. Their mean BIS is still a whole-case average that includes
+opioid and suppression, so this remains a soft check rather than a clean one.
 
 **What was deliberately not taken from this paper.** Its preoperative EEG
 markers of the phenotype are real but weak and are not modelled: of 22 baseline
