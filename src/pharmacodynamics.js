@@ -1,0 +1,426 @@
+/**
+ * How drugs, patient variables and case events change the frontal EEG.
+ *
+ * A pure source for the signal generator: build one with createPharmacodynamics
+ * and ask it for params at a simulated time with .at(t). Nothing here touches
+ * the DOM, holds mutable state between calls, or allocates beyond the returned
+ * object, so .at() is safe to call ten times a simulated second.
+ *
+ *   import { createPharmacodynamics } from './pharmacodynamics.js';
+ *
+ *   const pd = createPharmacodynamics({
+ *     patient: { ageYears: 90, weightKg: 62 },
+ *     doses: [
+ *       { drug: 'propofol', kind: 'bolus', t: 0, dose: 1.2 },          // mg/kg
+ *       { drug: 'sevoflurane', kind: 'inhaled', t: 60, until: 3600, percent: 1.8 },
+ *       { drug: 'fentanyl', kind: 'bolus', t: -60, dose: 2 }           // µg/kg
+ *     ],
+ *     events: [{ kind: 'intubation', t: 120 }, { kind: 'incision', t: 420 }]
+ *   });
+ *   pd.at(900); // -> { bands: {...}, background, spindle, suppression, emg, blink }
+ *
+ * WHAT THIS IS NOT. It is a teaching caricature, not a pharmacokinetic model.
+ * Each drug gets one effect compartment fed by a single exponential, so there
+ * is no context-sensitive accumulation: an hour of propofol washes out as fast
+ * as five minutes of it. Band effects from different drugs are summed in
+ * log power, which is a modelling assumption with no evidence behind it, and
+ * that assumption is weakest exactly where this module is most interesting,
+ * which is combined agents. See docs/pharmacodynamics.md.
+ *
+ * For teaching only. Not for clinical use.
+ */
+
+import {
+  BANDS,
+  AWAKE_BASELINE,
+  DRUGS,
+  PATIENT,
+  EVENTS,
+  AROUSAL,
+  SUPPRESSION,
+  DEEP_ALPHA_ROLLOFF
+} from './drug-parameters.js';
+
+const LN2 = Math.LN2;
+
+/** Rate constant, per second, from a half-life in minutes. */
+const rateFromHalfLifeMin = (minutes) => LN2 / (minutes * 60);
+
+const clamp = (x, lo, hi) => (x < lo ? lo : x > hi ? hi : x);
+
+/** Power ratio in dB to an amplitude ratio. Power dB, so 20, not 10. */
+const dbToAmpRatio = (db) => Math.pow(10, db / 20);
+
+/**
+ * Exposure to effect. ce is in units of the exposure the source papers studied,
+ * so ce = 1 returns 1 and the tabulated dB values apply as written. Saturates
+ * at 2, letting "deeper than the paper" be represented without running away.
+ * The Hill exponent is a modelling assumption.
+ */
+const HILL_GAMMA = 1.4;
+function effectFromCe(ce) {
+  if (ce <= 0) return 0;
+  const p = Math.pow(ce, HILL_GAMMA);
+  return (2 * p) / (p + 1);
+}
+
+/**
+ * Unit-peak impulse response of a one-compartment drug with an effect
+ * compartment: a bolus at tau = 0 peaks at exactly 1.
+ */
+function bolusKernel(tau, kElim, kE0) {
+  if (tau <= 0) return 0;
+  if (Math.abs(kE0 - kElim) < 1e-9) {
+    // Degenerate case: tau * k * e * exp(-k tau), peak 1 at tau = 1/k.
+    const k = kElim;
+    return k * tau * Math.E * Math.exp(-k * tau);
+  }
+  const tPeak = Math.log(kE0 / kElim) / (kE0 - kElim);
+  const shape = (t) => Math.exp(-kElim * t) - Math.exp(-kE0 * t);
+  const peak = shape(tPeak);
+  return peak > 0 ? shape(tau) / peak : 0;
+}
+
+/**
+ * Unit step response of the same system: an infusion started at tau = 0 and
+ * left running approaches 1.
+ */
+function infusionStep(tau, kElim, kE0) {
+  if (tau <= 0) return 0;
+  if (Math.abs(kE0 - kElim) < 1e-9) {
+    const k = kElim;
+    return 1 - (1 + k * tau) * Math.exp(-k * tau);
+  }
+  const area = 1 / kElim - 1 / kE0;
+  const partial =
+    (1 - Math.exp(-kElim * tau)) / kElim - (1 - Math.exp(-kE0 * tau)) / kE0;
+  return partial / area;
+}
+
+/**
+ * Unit step response of two cascaded first-order lags, used for an inhaled
+ * agent: the circuit and alveolar wash-in, then blood to brain.
+ */
+function cascadeStep(tau, k1, k2) {
+  if (tau <= 0) return 0;
+  if (Math.abs(k2 - k1) < 1e-9) {
+    return 1 - (1 + k1 * tau) * Math.exp(-k1 * tau);
+  }
+  return 1 - (k2 * Math.exp(-k1 * tau) - k1 * Math.exp(-k2 * tau)) / (k2 - k1);
+}
+
+/**
+ * Age-adjusted MAC for a dialled end-tidal percentage.
+ * MAC falls with age; see PATIENT.macAgeExponentPerYear for the provenance.
+ */
+function endTidalToMac(percent, drug, ageYears) {
+  const mac40 = drug.kinetics.mac40.value;
+  if (drug.kinetics.ageAdjusted === false) return percent / mac40;
+  const adjusted =
+    mac40 *
+    Math.pow(
+      10,
+      PATIENT.macAgeExponentPerYear.value * (ageYears - PATIENT.macAgeRefYears)
+    );
+  return percent / adjusted;
+}
+
+/**
+ * Normalise the dose list into per-drug segment lists, once, at construction.
+ * A dose is one of:
+ *   { drug, kind: 'bolus',    t, dose }            dose per kg, drug's own units
+ *   { drug, kind: 'infusion', t, until, rate }     rate per kg, drug's own units
+ *   { drug, kind: 'inhaled',  t, until, percent }  dialled end-tidal volume %
+ *   { drug, kind: 'inhaled',  t, until, mac }      dialled age-adjusted MAC
+ * `until` may be omitted, meaning it runs to the end of the case.
+ */
+function compileDoses(doses, ageYears) {
+  const byDrug = new Map();
+  const END = Number.POSITIVE_INFINITY;
+
+  for (const d of doses) {
+    const drug = DRUGS[d.drug];
+    if (!drug) throw new Error(`unknown drug: ${d.drug}`);
+
+    let entry = byDrug.get(d.drug);
+    if (!entry) {
+      entry = { drug, boluses: [], infusions: [], inhaled: [] };
+      byDrug.set(d.drug, entry);
+    }
+
+    if (d.kind === 'bolus') {
+      if (drug.kinetics.kind !== 'iv') {
+        throw new Error(`${d.drug} cannot be given as a bolus`);
+      }
+      entry.boluses.push({ t: d.t, ce: d.dose / drug.kinetics.refBolus });
+    } else if (d.kind === 'infusion') {
+      if (drug.kinetics.kind !== 'iv') {
+        throw new Error(`${d.drug} cannot be given as an infusion`);
+      }
+      entry.infusions.push({
+        t: d.t,
+        until: d.until ?? END,
+        ce: d.rate / drug.kinetics.refRate
+      });
+    } else if (d.kind === 'inhaled') {
+      if (drug.kinetics.kind !== 'inhaled') {
+        throw new Error(`${d.drug} cannot be inhaled`);
+      }
+      const mac =
+        d.mac != null ? d.mac : endTidalToMac(d.percent, drug, ageYears);
+      entry.inhaled.push({ t: d.t, until: d.until ?? END, mac });
+    } else {
+      throw new Error(`unknown dose kind: ${d.kind}`);
+    }
+  }
+
+  // Inhaled agents are dialled, so overlapping segments are a schedule, not a
+  // sum: turn them into a step series of (time, level) changes.
+  for (const entry of byDrug.values()) {
+    if (entry.inhaled.length === 0) continue;
+    const marks = new Set();
+    for (const s of entry.inhaled) {
+      marks.add(s.t);
+      if (Number.isFinite(s.until)) marks.add(s.until);
+    }
+    const times = [...marks].sort((a, b) => a - b);
+    const steps = [];
+    let previous = 0;
+    for (const time of times) {
+      // The last segment that has started and not ended wins.
+      let level = 0;
+      for (const s of entry.inhaled) {
+        if (s.t <= time && time < s.until) level = s.mac;
+      }
+      if (level !== previous) {
+        steps.push({ t: time, delta: level - previous });
+        previous = level;
+      }
+    }
+    entry.steps = steps;
+  }
+
+  return byDrug;
+}
+
+/** Effect-site exposure of one drug at time t, in reference units. */
+function ceAt(entry, t) {
+  const k = entry.drug.kinetics;
+  let ce = 0;
+
+  if (k.kind === 'inhaled') {
+    const kWash = rateFromHalfLifeMin(k.tHalfWash.value);
+    const kE0 = rateFromHalfLifeMin(k.tHalfKe0.value);
+    for (const s of entry.steps) {
+      if (t > s.t) ce += s.delta * cascadeStep(t - s.t, kWash, kE0);
+    }
+    return ce > 0 ? ce : 0;
+  }
+
+  const kElim = rateFromHalfLifeMin(k.tHalfElim.value);
+  const kE0 = rateFromHalfLifeMin(k.tHalfKe0.value);
+  for (const b of entry.boluses) {
+    if (t > b.t) ce += b.ce * bolusKernel(t - b.t, kElim, kE0);
+  }
+  for (const inf of entry.infusions) {
+    if (t <= inf.t) continue;
+    let s = infusionStep(t - inf.t, kElim, kE0);
+    if (t > inf.until) s -= infusionStep(t - inf.until, kElim, kE0);
+    ce += inf.ce * s;
+  }
+  return ce > 0 ? ce : 0;
+}
+
+/** Decaying noxious stimulus from the event list. */
+function stimulusAt(events, t) {
+  let total = 0;
+  let emg = 0;
+  for (const e of events) {
+    if (t <= e.t) continue;
+    const spec = EVENTS[e.kind];
+    if (!spec) throw new Error(`unknown event: ${e.kind}`);
+    const scale = e.strength ?? 1;
+    const decay = Math.exp(-(t - e.t) / spec.tauS);
+    total += spec.stimulus * scale * decay;
+    emg += spec.emg * scale * decay;
+  }
+  return { stimulus: total, emg };
+}
+
+/**
+ * Build the model.
+ *
+ * @param {object} spec
+ * @param {{ageYears?: number, weightKg?: number}} [spec.patient]
+ * @param {Array<object>} [spec.doses]
+ * @param {Array<{kind: string, t: number, strength?: number}>} [spec.events]
+ * @returns {{at: (t: number) => object, patient: object}}
+ */
+export function createPharmacodynamics(spec = {}) {
+  const patient = { ageYears: 50, weightKg: 70, ...(spec.patient ?? {}) };
+  const age = patient.ageYears;
+  const doses = compileDoses(spec.doses ?? [], age);
+  const events = spec.events ?? [];
+
+  // Age corrections, computed once.
+  const dAge = age - PATIENT.ageRefYears;
+  const ampFactor = Math.pow(10, PATIENT.ampLog10PerYear.value * dAge);
+  const alphaExtraFactor = Math.pow(
+    10,
+    PATIENT.alphaExtraLog10PerYear.value * dAge
+  );
+  const alphaFreqShift = PATIENT.alphaFreqHzPerYear.value * dAge;
+  const suppressionThreshold =
+    SUPPRESSION.threshold.value -
+    PATIENT.suppressionThresholdDropPerYear.value * dAge;
+
+  const entries = [...doses.values()];
+
+  function at(t) {
+    // 1. Exposure and effect, drug by drug.
+    let ceGaba = 0; // GABAergic hypnotics add: MAC additivity
+    let ceSuppressant = 0;
+    let eKetamine = 0;
+    let eDex = 0;
+    let eOpioid = 0;
+    let eOther = 0; // nitrous oxide and anything else non-GABAergic
+    const gabaWeights = [];
+    const detail = {};
+
+    for (const entry of entries) {
+      const drug = entry.drug;
+      const ce = ceAt(entry, t);
+      detail[drug.label] = ce;
+      if (ce <= 0) continue;
+
+      if (drug.gabaergic) {
+        ceGaba += ce;
+        gabaWeights.push({ drug, ce });
+        if (drug.suppressant) ceSuppressant += ce;
+      } else if (drug === DRUGS.ketamine) {
+        eKetamine = Math.max(eKetamine, effectFromCe(ce));
+      } else if (drug === DRUGS.dexmedetomidine) {
+        eDex = Math.max(eDex, effectFromCe(ce));
+      } else if (drug.opioid) {
+        eOpioid += effectFromCe(ce);
+      } else {
+        eOther += effectFromCe(ce);
+      }
+    }
+    const eGaba = effectFromCe(ceGaba);
+
+    // 2. Noxious stimulus, blunted by opioid.
+    const raw = stimulusAt(events, t);
+    const stimulus =
+      raw.stimulus * Math.exp(-AROUSAL.opioidBlunting.value * eOpioid);
+
+    // 3. Band changes, in dB of power, summed across mechanisms.
+    //    Ketamine attenuates the GABAergic slow/theta/alpha pattern rather than
+    //    simply adding to it; see DRUGS.ketamine.gabaAttenuation.
+    const ketAtten =
+      1 - DRUGS.ketamine.gabaAttenuation.value * Math.min(1, eKetamine);
+    const db = {};
+    for (const band of BANDS) {
+      let gabaDb = 0;
+      if (ceGaba > 0) {
+        for (const w of gabaWeights) {
+          gabaDb += (w.ce / ceGaba) * w.drug.bands[band].value;
+        }
+        gabaDb *= eGaba;
+        if (band === 'slow' || band === 'theta' || band === 'alpha') {
+          gabaDb *= ketAtten;
+        }
+      }
+      db[band] =
+        gabaDb +
+        eKetamine * DRUGS.ketamine.bands[band].value +
+        eDex * DRUGS.dexmedetomidine.bands[band].value +
+        eOpioid * DRUGS.fentanyl.bands[band].value +
+        eOther * DRUGS.nitrousOxide.bands[band].value +
+        stimulus * AROUSAL.bandsPerUnit[band].value;
+    }
+
+    // Deep GABAergic anesthesia costs alpha before suppression proper.
+    if (ceGaba > 1) {
+      db.alpha += DEEP_ALPHA_ROLLOFF.value * Math.min(1, ceGaba - 1);
+    }
+
+    // 4. Burst suppression. Only the GABAergic agents drive it; ketamine and a
+    //    noxious stimulus both bring bursts back.
+    let suppression = 0;
+    const over = ceSuppressant - suppressionThreshold;
+    if (over > 0) {
+      suppression =
+        SUPPRESSION.max.value * Math.tanh(SUPPRESSION.steepness.value * over);
+      suppression *= 1 - DRUGS.ketamine.suppressionRelief.value * Math.min(1, eKetamine);
+      suppression *= 1 - AROUSAL.suppressionRelief.value * Math.min(1, stimulus);
+    }
+
+    // 5. Where the alpha / spindle peak sits, and how much it waxes and wanes.
+    //    Weighted by how much each drug is contributing to the alpha band.
+    let freqNum = 0;
+    let freqDen = 0;
+    let spindleNum = 0;
+    const addAlpha = (drug, weight) => {
+      if (weight <= 0) return;
+      const contribution = weight * Math.max(0, drug.bands.alpha.value);
+      freqNum += contribution * drug.alphaFreq.value;
+      freqDen += contribution;
+      spindleNum += contribution * drug.spindle.value;
+    };
+    for (const w of gabaWeights) addAlpha(w.drug, (w.ce / ceGaba) * eGaba);
+    addAlpha(DRUGS.dexmedetomidine, eDex);
+    // Clamped to the generator's alpha band: dexmedetomidine spindles sit at
+    // its upper edge and an aged alpha peak at its lower one.
+    const alphaFreq =
+      freqDen > 0
+        ? clamp(freqNum / freqDen + alphaFreqShift, 8, 13)
+        : AWAKE_BASELINE.bands.alpha.freq;
+    const spindle = freqDen > 0 ? clamp(spindleNum / freqDen, 0, 1) : 0;
+
+    // 6. Sedation, for the muscle and blink artefacts a resident uses to tell
+    //    an awake trace from an anesthetised one. All assumption.
+    const sedation = clamp(
+      0.9 * eGaba + 0.7 * eKetamine + 0.5 * eDex + 0.6 * eOpioid + 0.5 * eOther,
+      0,
+      1
+    );
+
+    // 7. Assemble, converting dB of power to µV RMS and applying age.
+    const bands = {};
+    for (const band of BANDS) {
+      const base = AWAKE_BASELINE.bands[band];
+      let amp = base.amp * dbToAmpRatio(db[band]) * ampFactor;
+      if (band === 'alpha') amp *= alphaExtraFactor;
+      bands[band] = {
+        amp,
+        freq: band === 'alpha' ? alphaFreq : base.freq,
+        bw: base.bw
+      };
+    }
+
+    return {
+      bands,
+      background: AWAKE_BASELINE.background * (1 - 0.6 * sedation) * ampFactor,
+      spindle,
+      suppression: clamp(suppression, 0, 1),
+      emg: clamp(
+        AWAKE_BASELINE.emg * (1 - sedation) + AROUSAL.emgGain.value * raw.emg,
+        0,
+        1
+      ),
+      blink: clamp(AWAKE_BASELINE.blink * (1 - 1.6 * sedation), 0, 1),
+      /**
+       * Not part of the generator's contract: effect-site exposure per drug, a
+       * sedation score and the stimulus, so the UI can label what it is
+       * showing and the tests can assert on the kinetics directly.
+       */
+      detail: { ce: detail, sedation, stimulus, ceGaba }
+    };
+  }
+
+  return { at, patient };
+}
+
+export { BANDS, DRUGS, EVENTS };
+export default createPharmacodynamics;
