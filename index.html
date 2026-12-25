@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>EEG monitor simulator</title>
+<meta name="claude:search" content="Teaching simulator of an intraoperative EEG monitor for anesthesia residents, laid out like a SedLine. Choose awake, induction, surgical depth, burst suppression or emergence, and watch four frontal channels, a spectrogram and a simulated index change. Sliders split the signal into slow, delta, theta, alpha, beta and gamma waves.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>EEG monitor simulator</h1>
+  <p>For teaching only, not for clinical use. The index is a simulation, not Masimo's PSi algorithm.</p>
+</header>
+
+<main>
+  <section class="device" aria-label="Simulated EEG monitor">
+    <div class="bar top">
+      <span class="pill sim">SIMULATED</span>
+      <span class="pill">ADULT</span>
+      <span id="speed-flag"></span>
+      <span id="clock"></span>
+    </div>
+    <div class="bar strip">
+      <span class="brand">EEG, SedLine-style</span>
+      <button id="view" type="button" aria-label="Switch between trend and analog view">Analog view</button>
+    </div>
+    <div class="eeg">
+      <canvas id="eeg" role="img" aria-label="Four frontal EEG channels, L1, R1, L2 and R2"></canvas>
+      <button id="chart-speed" type="button" aria-label="Change chart speed"></button>
+      <button id="sensitivity" type="button" aria-label="Change waveform amplitude"></button>
+    </div>
+    <div class="params">
+      <canvas id="trends" role="img" aria-label="Trends of EMG, index and suppression ratio"></canvas>
+      <div class="nums">
+        <div><b id="emg">--</b><span>EMG<br>%</span></div>
+        <div class="big"><b id="index">--</b><span><i>50<br>25</i><br>PSi<br>sim</span></div>
+        <div><b id="sr">--</b><span>SR<br>%</span></div>
+      </div>
+    </div>
+    <canvas id="gauges" role="img" aria-label="Gauges of index, EMG and suppression ratio" hidden></canvas>
+    <div class="well">
+      <div><b id="artf">--</b><span>ARTF<br>%</span></div>
+      <div><b id="sefl">--</b><span>SEFL<br>Hz</span></div>
+      <div><b id="sefr">--</b><span>SEFR<br>Hz</span></div>
+    </div>
+    <canvas id="dsa" role="img" aria-label="Density spectral array, left side above and right side mirrored below"></canvas>
+    <div class="bar bottom">
+      <button id="settings-open" type="button">Display settings</button>
+      <span class="zoom">
+        <button id="zoom-in" type="button" aria-label="Show a shorter time window">−</button>
+        <output id="window"></output>
+        <button id="zoom-out" type="button" aria-label="Show a longer time window">+</button>
+      </span>
+    </div>
+    <div id="settings" class="settings" hidden>
+      <label>Upper limit <select id="db-hi"></select></label>
+      <label>Lower limit <select id="db-lo"></select></label>
+      <label>Top frequency <select id="hz-max"><option value="30">30 Hz</option><option value="40">40 Hz</option></select></label>
+      <button id="settings-close" type="button">Done</button>
+    </div>
+  </section>
+
+  <div class="teach">
+    <section class="case" aria-label="Patient state">
+      <div id="states" class="states" role="group" aria-label="State"></div>
+      <p id="note"></p>
+      <div class="progress">
+        <progress id="progress" max="1" value="1" aria-label="Progress to the chosen state"></progress>
+        <span id="progress-text"></span>
+        <button id="jump" type="button">Jump to it</button>
+      </div>
+      <div class="transport" role="group" aria-label="Time">
+        <button id="pause" type="button">Pause</button>
+        <span class="seg" id="speeds" role="group" aria-label="Speed"></span>
+        <button id="skip" type="button">Skip 1 min</button>
+        <button id="restart" type="button">Restart</button>
+      </div>
+    </section>
+
+    <section class="waves" aria-label="Wave decomposition">
+      <div class="head">
+        <h2>The waves that add up to the trace</h2>
+        <div class="tools">
+          <label>Channel <select id="channel"></select></label>
+          <label>Show <select id="span"><option value="2">2 s</option><option value="4" selected>4 s</option><option value="8">8 s</option></select></label>
+          <label><input id="magnify" type="checkbox"> Magnify small waves</label>
+        </div>
+      </div>
+      <div class="tools">
+        <button id="alpha-delta" type="button">Alpha + slow and delta only</button>
+        <button id="all-on" type="button">All waves on</button>
+        <button id="release" type="button">Reset sliders to state</button>
+      </div>
+      <div id="rows"></div>
+      <p id="by-hand" role="status"></p>
+      <p id="hint" role="status"></p>
+    </section>
+
+    <section class="spec" aria-label="Power spectrum">
+      <div class="head">
+        <h2>Power spectrum of that sum</h2>
+        <button id="hold" type="button">Keep this curve to compare</button>
+      </div>
+      <canvas id="spectrum" role="img" aria-label="Power in decibels against frequency, coloured by band"></canvas>
+    </section>
+  </div>
+</main>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

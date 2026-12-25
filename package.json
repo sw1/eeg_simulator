@@ -1,0 +1,14 @@
+{
+  "name": "eeg-simulator",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Teaching simulator of an intraoperative EEG monitor",
+  "type": "module",
+  "scripts": {
+    "start": "node scripts/serve.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
