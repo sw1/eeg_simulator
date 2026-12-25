@@ -381,7 +381,7 @@ export function createPharmacodynamics(spec = {}) {
     // 6. Sedation, for the muscle and blink artefacts a resident uses to tell
     //    an awake trace from an anesthetised one. All assumption.
     const sedation = clamp(
-      0.9 * eGaba + 0.7 * eKetamine + 0.5 * eDex + 0.6 * eOpioid + 0.5 * eOther,
+      0.9 * eGaba + 0.7 * eKetamine + 0.8 * eDex + 0.6 * eOpioid + 0.5 * eOther,
       0,
       1
     );
@@ -391,7 +391,13 @@ export function createPharmacodynamics(spec = {}) {
     for (const band of BANDS) {
       const base = AWAKE_BASELINE.bands[band];
       let amp = base.amp * dbToAmpRatio(db[band]) * ampFactor;
-      if (band === 'alpha') amp *= alphaExtraFactor;
+      if (band === 'alpha') {
+        amp *= alphaExtraFactor;
+        // The generator reads alpha amp as the RMS at the top of a spindle, so
+        // a waxing and waning alpha of the same mean power needs a higher peak.
+        // The band dB figures above are sustained-equivalent, so convert.
+        amp /= 1 - 0.6 * spindle;
+      }
       bands[band] = {
         amp,
         freq: band === 'alpha' ? alphaFreq : base.freq,

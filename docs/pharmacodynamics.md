@@ -13,9 +13,9 @@ Every parameter in `src/drug-parameters.js` carries a `src` tag:
 | `opinion` | expert opinion: Steve's teaching guide, a review, or a standard clinical reference value |
 | `assumption` | a modelling choice, not measured, chosen to reproduce a described qualitative pattern |
 
-Counting the tags: of the 54 parameters that set a band's response to a drug, 17
-are `measured`, 2 are `opinion` and 35 are `assumption`. Over the whole file,
-including kinetics, age and events, it is 24 measured, 6 opinion and 84
+Counting the tags: of the 54 parameters that set a band's response to a drug, 16
+are `measured`, 2 are `opinion` and 36 are `assumption`. Over the whole file,
+including kinetics, age and events, it is 23 measured, 6 opinion and 85
 assumption. The caricature is mostly assumption held in place by a few measured
 anchors. That ratio is the honest summary of this module.
 
@@ -25,7 +25,14 @@ anchors. That ratio is the honest summary of this module.
 absolute µV.** So nothing here fixes the absolute amplitude of the simulated
 EEG. What is sourced is each drug's signature *relative to the awake baseline
 and to the other drugs*. `AWAKE_BASELINE` is a single tunable scale: move it
-and every trace moves together without any drug's signature changing.
+and every trace moves together without any drug's signature changing. It is set
+to the AWAKE preset in `src/states.js`, so the drug model and the preset states
+start from the same picture.
+
+That the two agree is reassuring rather than circular. The preset's
+surgical-depth values, hand-set for teaching before this module existed, imply
++13.4 dB of slow power and +8.5 dB of alpha over its awake values. The figures
+used here, taken from Akeju 2014, are +13 dB and +8 dB.
 
 ## What the model does
 
@@ -63,7 +70,7 @@ Positive is more power.
 | theta | +2.0 dB | assumption |
 | alpha | +8.0 dB | assumption |
 | beta | −8.0 dB | assumption |
-| gamma | −10.0 dB | assumption |
+| gamma | −14.0 dB | assumption |
 | alpha peak | 10.3 Hz | measured |
 | reference bolus | 2 mg/kg | assumption |
 | reference infusion | 100 µg/kg/min | assumption |
@@ -89,7 +96,7 @@ cannot be transferred.
 | theta | +7.0 dB | measured |
 | alpha | +8.0 dB | assumption |
 | beta | −4.0 dB | assumption (direction measured) |
-| gamma | −8.0 dB | assumption |
+| gamma | −11.0 dB | assumption |
 | alpha peak | 9.2 Hz | measured |
 | MAC at age 40 | 2.05 % (iso 1.17, des 6.6) | opinion |
 | wash-in half-life | 2.0 min | assumption |
@@ -151,10 +158,10 @@ Two caveats worth teaching from:
 | --- | --- | --- |
 | slow | +8.0 dB | measured |
 | delta | +7.0 dB | assumption |
-| theta | +3.0 dB | assumption |
-| alpha (spindle) | +4.0 dB | measured |
-| beta | −3.0 dB | assumption |
-| gamma | −5.0 dB | assumption |
+| theta | +1.0 dB | assumption |
+| alpha (spindle) | +6.0 dB | assumption, see below |
+| beta | −8.0 dB | assumption |
+| gamma | −12.0 dB | assumption |
 | spindle peak | 13.0 Hz | measured |
 | spindle fraction | 0.85 | measured |
 | reference load / infusion | 1 µg/kg over 10 min / 0.7 µg/kg/h | measured (the regimen studied) |
@@ -170,6 +177,17 @@ the quantitative form of the clinical point: the index reads low, but this is
 not propofol-deep. Akeju 2018 Clin Neurophysiol (10 volunteers, abstract only,
 the paper already in Steve's guide) reports that dexmedetomidine promotes stage
 N3, which is why the pattern is treated as sleep-like.
+
+**A tension worth knowing about.** Taken literally, those two figures put the
+dexmedetomidine spindle about 12 dB below propofol's alpha in power. Carried
+into this model, where propofol's alpha is +8 dB over awake, that would put the
+spindle *below* the awake alpha, leaving no visible hump at all, which
+contradicts every dexmedetomidine spectrogram including the ones in `eeg.docx`.
+The two figures are not strictly comparable: different bands, and their
+dexmedetomidine subjects were sedated rather than at a general-anesthetic depth.
+This model follows the spectrograms, with a clear hump distinctly smaller than
+propofol's alpha. So the spindle amplitude is tagged `assumption`, not
+`measured`; only its frequency is measured.
 
 Note on the kinetics: with a 100 min effect-site half-life, an infusion without
 a loading dose takes a long time to produce visible spindles. That is roughly
@@ -219,8 +237,14 @@ values are assumptions.
 | amplitude | ×10^(−0.0076 per year) from age 28 | measured |
 | extra alpha loss | ×10^(−0.0039 per year) | assumption |
 | alpha peak frequency | −0.019 Hz per year | assumption (direction measured) |
-| suppression threshold | −0.0085 reference units per year | assumption (direction measured) |
+| suppression threshold | 1.35 at age 50, −0.0085 per year | assumption (direction measured) |
 | age-adjusted MAC | ×10^(−0.00269 per year) from age 40 | assumption (direction measured) |
+
+The reference age is 50, matching the middle-aged adult the `src/states.js`
+presets were hand-set for, so a 50-year-old gets no age correction. With the age
+term the suppression threshold lands near 1.0 age-adjusted MAC at 90 years,
+which is where Schwerin 2024 found the elderly suppressing, and above 1.5 in a
+young adult.
 
 Purdon 2015 BJA, n = 155 aged 18–90, **abstract only** (PubMed Central returns no
 full text for it): power fell across all bands with age under both propofol and
@@ -303,6 +327,40 @@ motivated it depends on.
 
 Teach the combined case as "here is what the three signatures would look like if
 they simply added, and here is the one place we know they do not".
+
+## What the signal chain adds, and what it hides
+
+`test/pharmacodynamics-integration.test.js` drives the real generator, windows
+and PSD with this model and asserts only on measured quantities from
+`sim.epochs`: the measured spectra, the measured index and the measured
+suppression ratio. So it checks that each signature survives being turned into a
+signal and measured back, which the parameter-level tests cannot. Three things
+came out of writing it that are worth knowing before reading any number off the
+simulated monitor, and all three have clinical counterparts.
+
+1. **An awake blink swamps measured delta.** The awake 0.5-4 Hz power is
+   dominated by blink transients, and the artifact flag only catches the large
+   ones, so the floor moves with how many blinks fall in the window. Comparing
+   "measured delta under opioid" against "measured delta awake" gives a ratio
+   near 1 even when the delta band amplitude has quadrupled. The tests compare
+   against ketamine instead, which is also unconscious and does not blink.
+2. **Below about 4 Hz the 1/f background contributes more than the slow band.**
+   Two cases can differ in measured 0.5-4 Hz power mainly because they differ in
+   background, not in slow waves. Comparisons of slow power are therefore made
+   within one spectrum, not between cases.
+3. **A 90-year-old does not make measurable gamma.** Ketamine's measured gamma
+   gain is +1.8 dB at a full induction dose. At an adjunct dose on top of a
+   volatile, in a patient whose whole trace is a third of the amplitude, it
+   disappears under the 30-45 Hz noise floor. The gamma signature residents are
+   taught comes from an induction dose in a younger patient. What is still
+   measurable in the elderly combined case is the fall in alpha and in
+   suppression, so those are what the test asserts.
+
+The last one is also the honest answer to "will the index be fooled the way it is
+in life": yes for ketamine at induction doses, and yes for dexmedetomidine, both
+of which the integration tests check directly on the measured index. For small
+adjunct doses in an old patient, the index moves less than the textbook picture
+suggests, because there is less signal to move.
 
 ## Other known limitations
 

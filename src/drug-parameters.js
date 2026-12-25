@@ -24,25 +24,31 @@ export const BANDS = ['slow', 'delta', 'theta', 'alpha', 'beta', 'gamma'];
 /**
  * Awake frontal baseline, µV RMS per band, plus 1/f background.
  *
- * src: assumption. The papers report power changes in dB relative to their own
- * baseline, never absolute µV, so no absolute scale can be sourced from them.
- * These are set to give a plausible frontal montage: a few µV per band and a
- * low-amplitude trace overall, so that drug effects in dB land in the right
- * place relative to each other. Shift them all together to rescale the display
- * without changing any drug's relative signature.
+ * src: assumption, and the only place an absolute amplitude is set. The papers
+ * report power changes in dB relative to their own baseline, never absolute µV,
+ * so no absolute scale can be sourced from them. These are exactly the AWAKE
+ * preset in src/states.js, which was hand-set for a middle-aged adult to match
+ * the patterns in eeg.docx, so the drug model and the preset states start from
+ * the same picture. Shift them together to rescale the display without changing
+ * any drug's relative signature.
+ *
+ * The agreement is reassuring rather than circular: the preset's surgical-depth
+ * values imply +13.4 dB of slow power and +8.5 dB of alpha over its awake
+ * values, against the +13 dB and +8 dB used here, which were taken from
+ * Akeju 2014 and set before that preset was read.
  */
 export const AWAKE_BASELINE = {
   bands: {
-    slow: { amp: 2.5, freq: 0.5, bw: 0.4 },
-    delta: { amp: 3.5, freq: 2.0, bw: 1.2 },
-    theta: { amp: 3.5, freq: 6.0, bw: 1.8 },
-    alpha: { amp: 5.0, freq: 10.0, bw: 1.5 },
-    beta: { amp: 3.5, freq: 20.0, bw: 6.0 },
-    gamma: { amp: 1.5, freq: 36.0, bw: 7.0 }
+    slow: { amp: 3.0, freq: 0.6, bw: 0.2 },
+    delta: { amp: 3.0, freq: 2.0, bw: 0.6 },
+    theta: { amp: 2.5, freq: 6.0, bw: 0.8 },
+    alpha: { amp: 3.0, freq: 10.0, bw: 0.9 },
+    beta: { amp: 4.5, freq: 20.0, bw: 3.5 },
+    gamma: { amp: 3.0, freq: 36.0, bw: 3.0 }
   },
-  background: 6.0,
-  emg: 0.75,
-  blink: 0.7,
+  background: 2.0,
+  emg: 0.45,
+  blink: 0.5,
   spindle: 0.0
 };
 
@@ -87,7 +93,7 @@ export const DRUGS = {
       theta: { value: 2.0, src: 'assumption' },
       alpha: { value: 8.0, src: 'assumption' },
       beta: { value: -8.0, src: 'assumption' },
-      gamma: { value: -10.0, src: 'assumption' }
+      gamma: { value: -14.0, src: 'assumption' }
     },
     alphaFreq: { value: 10.3, src: 'measured' },
     spindle: { value: 0.15, src: 'assumption' },
@@ -120,7 +126,7 @@ export const DRUGS = {
       // Only the direction is measured: sevoflurane carries more beta power
       // than propofol (Akeju 2014). The absolute figures are assumptions.
       beta: { value: -4.0, src: 'assumption' },
-      gamma: { value: -8.0, src: 'assumption' }
+      gamma: { value: -11.0, src: 'assumption' }
     },
     alphaFreq: { value: 9.2, src: 'measured' },
     spindle: { value: 0.15, src: 'assumption' },
@@ -146,7 +152,7 @@ export const DRUGS = {
       theta: { value: 7.0, src: 'measured' },
       alpha: { value: 8.0, src: 'assumption' },
       beta: { value: -4.0, src: 'assumption' },
-      gamma: { value: -8.0, src: 'assumption' }
+      gamma: { value: -11.0, src: 'assumption' }
     },
     alphaFreq: { value: 9.0, src: 'assumption' },
     spindle: { value: 0.15, src: 'assumption' },
@@ -168,7 +174,7 @@ export const DRUGS = {
       theta: { value: 7.0, src: 'measured' },
       alpha: { value: 8.0, src: 'assumption' },
       beta: { value: -4.0, src: 'assumption' },
-      gamma: { value: -8.0, src: 'assumption' }
+      gamma: { value: -11.0, src: 'assumption' }
     },
     alphaFreq: { value: 9.2, src: 'assumption' },
     spindle: { value: 0.15, src: 'assumption' },
@@ -239,10 +245,21 @@ export const DRUGS = {
     bands: {
       slow: { value: 8.0, src: 'measured' },
       delta: { value: 7.0, src: 'assumption' },
-      theta: { value: 3.0, src: 'assumption' },
-      alpha: { value: 4.0, src: 'measured' },
-      beta: { value: -3.0, src: 'assumption' },
-      gamma: { value: -5.0, src: 'assumption' }
+      theta: { value: 1.0, src: 'assumption' },
+      // Tension worth knowing about. Akeju 2014's reported figures put the
+      // dexmedetomidine spindle about 12 dB below propofol's alpha in power,
+      // which if taken literally would leave no visible spindle hump at all,
+      // contradicting every dexmedetomidine spectrogram including the ones in
+      // eeg.docx. The two numbers are not strictly comparable (different bands,
+      // and their sedation was lighter than propofol general anesthesia), so
+      // this follows the spectrograms: a clear hump, distinctly smaller than
+      // propofol's alpha, which is +8 dB here. Hence assumption, not measured.
+      alpha: { value: 6.0, src: 'assumption' },
+      // Akeju 2014 reports the spindle peak, not the fast bands. These are
+      // assumptions, set so that the simulated index reads low, as it does
+      // clinically on dexmedetomidine.
+      beta: { value: -8.0, src: 'assumption' },
+      gamma: { value: -12.0, src: 'assumption' }
     },
     alphaFreq: { value: 13.0, src: 'measured' },
     spindle: { value: 0.85, src: 'measured' },
@@ -347,7 +364,13 @@ export const DRUGS = {
  * correction.
  */
 export const PATIENT = {
-  ageRefYears: 28,
+  /**
+   * The age at which no age correction is applied, matching the middle-aged
+   * adult that the src/states.js presets were hand-set for. Purdon 2015's own
+   * comparison is 18-38 against 70-90, so the per-year slopes below are
+   * anchored to that 52-year span and then re-centred here.
+   */
+  ageRefYears: 50,
 
   /**
    * Overall amplitude falls with age. Purdon 2015 BJA, n = 155 aged 18-90,
@@ -462,8 +485,13 @@ export const AROUSAL = {
  * a deep propofol infusion.
  */
 export const SUPPRESSION = {
-  /** Exposure, in reference units, at which a 28-year-old starts to suppress. */
-  threshold: { value: 1.45, src: 'assumption' },
+  /**
+   * Exposure, in reference units, at which a 50-year-old starts to suppress.
+   * With the age term this puts the threshold near 1.0 age-adjusted MAC at
+   * 90 yr, which is where Schwerin 2024 found the elderly suppressing, and
+   * above 1.5 in a young adult.
+   */
+  threshold: { value: 1.35, src: 'assumption' },
   steepness: { value: 0.9, src: 'assumption' },
   max: { value: 0.95, src: 'assumption' }
 };

@@ -1,0 +1,278 @@
+/**
+ * The drug model driving the real signal chain.
+ *
+ * test/pharmacodynamics.test.js checks the params the model asks for. This file
+ * checks what actually comes out of the monitor: every assertion below reads
+ * the measured spectra, the measured index and the measured suppression ratio
+ * from sim.epochs, never the params. So these tests fail if a drug's signature
+ * is asked for but does not survive generation, windowing and the PSD, and they
+ * are the ones that show that ketamine reading high and dexmedetomidine reading
+ * low fall out of the band structure rather than being asserted anywhere.
+ */
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Simulation } from '../src/simulation.js';
+import { createPharmacodynamics } from '../src/pharmacodynamics.js';
+import { bandPower } from '../src/spectrum.js';
+
+const mean = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
+
+/** Run a case and summarise the last minute of measured epochs. */
+function run({ patient, doses, events = [], seconds = 720, read = 50, seed = 7 }) {
+  const source = createPharmacodynamics({ patient, doses, events });
+  const sim = new Simulation({ source, seed });
+  sim.advance(seconds);
+  const late = sim.epochs.slice(-read);
+  const avg = (field) => mean(late.map((e) => e[field]).filter(Number.isFinite));
+  // Artifact epochs are dropped before any spectral comparison, as they would
+  // be in a real analysis: an awake blink is a large low-frequency transient
+  // and swamps the measured delta power of the EEG underneath it.
+  const clean = late.some((e) => !e.artifact) ? late.filter((e) => !e.artifact) : late;
+  /** Mean measured power over a frequency range, µV²/Hz. */
+  const power = (lo, hi) => mean(clean.map((e) => bandPower({ df: e.df, power: e.left }, lo, hi)));
+  /** Where the measured spectrum peaks inside a range, Hz. */
+  const peakHz = (lo, hi) => {
+    const { df } = clean[0];
+    const spectrum = clean[0].left.map((_, k) => mean(clean.map((e) => e.left[k])));
+    let best = lo;
+    let bestP = -Infinity;
+    for (let k = Math.ceil(lo / df); k <= Math.floor(hi / df); k += 1) {
+      if (spectrum[k] > bestP) {
+        bestP = spectrum[k];
+        best = k * df;
+      }
+    }
+    return best;
+  };
+  return { sim, late, avg, power, peakHz, source };
+}
+
+const MIDDLE_AGED = { ageYears: 50 };
+const NONAGENARIAN = { ageYears: 90, weightKg: 60 };
+
+const propofolCase = () =>
+  run({
+    patient: MIDDLE_AGED,
+    doses: [
+      { drug: 'propofol', kind: 'bolus', t: 0, dose: 2 },
+      { drug: 'propofol', kind: 'infusion', t: 0, rate: 110 }
+    ]
+  });
+
+const sevoCase = (patient = MIDDLE_AGED, mac = 1.15) =>
+  run({ patient, doses: [{ drug: 'sevoflurane', kind: 'inhaled', t: 0, mac }] });
+
+test('propofol reaches surgical depth: measured alpha on slow waves', () => {
+  const { avg, power, peakHz } = propofolCase();
+  assert.ok(peakHz(7, 14) >= 9 && peakHz(7, 14) <= 12, `alpha peak ${peakHz(7, 14)}`);
+  assert.ok(power(0.5, 1.5) > power(8, 13), 'slow power should dominate');
+  assert.ok(power(8, 13) > 3 * power(16, 30), 'alpha above beta');
+  // The simulated index should land in the range Steve's guide gives for
+  // unconsciousness, 25-50, without the model ever being told about an index.
+  assert.ok(avg('index') > 25 && avg('index') < 50, `index ${avg('index')}`);
+  assert.ok(avg('sr') < 1, 'not suppressed at a normal depth');
+});
+
+test('sevoflurane differs from propofol in the measured spectrum', () => {
+  const sevo = sevoCase();
+  const prop = propofolCase();
+  // Akeju 2014: more theta, and a lower alpha peak frequency.
+  assert.ok(
+    sevo.power(4, 8) / sevo.power(0.5, 13) > prop.power(4, 8) / prop.power(0.5, 13),
+    'sevoflurane should carry relatively more theta'
+  );
+  assert.ok(sevo.peakHz(7, 14) < prop.peakHz(7, 14), 'lower alpha peak');
+});
+
+test('ketamine: the index reads high while the patient is anesthetised', () => {
+  // The trap in Steve's guide, and the reason the index is measured rather
+  // than asserted. Ketamine at an induction dose, against propofol at surgical
+  // depth, both unconscious by the model's own sedation score.
+  const ket = run({
+    patient: MIDDLE_AGED,
+    doses: [
+      { drug: 'ketamine', kind: 'bolus', t: 0, dose: 1.5 },
+      { drug: 'ketamine', kind: 'infusion', t: 0, rate: 25 }
+    ]
+  });
+  const prop = propofolCase();
+
+  assert.ok(ket.source.at(600).detail.sedation > 0.7, 'unconscious on ketamine');
+  assert.ok(prop.source.at(600).detail.sedation > 0.7, 'unconscious on propofol');
+  assert.ok(
+    ket.avg('index') > prop.avg('index') + 15,
+    `ketamine index ${ket.avg('index').toFixed(0)} vs propofol ${prop.avg('index').toFixed(0)}`
+  );
+  assert.ok(ket.power(30, 45) > 3 * prop.power(30, 45), 'measured gamma much higher');
+  assert.ok(ket.avg('sefl') > prop.avg('sefl'), 'higher spectral edge');
+  assert.ok(ket.avg('sr') < 1, 'and no suppression at any depth');
+});
+
+test('dexmedetomidine: the index reads low, with spindles above propofol alpha', () => {
+  const dex = run({
+    patient: MIDDLE_AGED,
+    doses: [
+      { drug: 'dexmedetomidine', kind: 'bolus', t: 0, dose: 1 },
+      { drug: 'dexmedetomidine', kind: 'infusion', t: 600, rate: 0.7 }
+    ],
+    seconds: 1200
+  });
+  const awake = run({ patient: MIDDLE_AGED, doses: [], seconds: 420 });
+
+  assert.ok(awake.avg('index') > 80, `awake index ${awake.avg('index').toFixed(0)}`);
+  // Clinically dexmedetomidine sits in the 50-70 range on a processed index:
+  // clearly down from awake, but not propofol-low.
+  assert.ok(
+    dex.avg('index') < awake.avg('index') - 20 && dex.avg('index') < 75,
+    `dexmedetomidine index ${dex.avg('index').toFixed(0)}`
+  );
+  assert.ok(dex.peakHz(9, 14) > 11.5, `spindle peak ${dex.peakHz(9, 14)}`);
+  // Compared within the one case rather than against another, because the
+  // generator's 1/f background supplies more of the measured 0.5-4 Hz power
+  // than the slow band does, so a difference in background between two cases
+  // outweighs a real difference in slow waves. The claim in eeg.docx is about
+  // the shape of one spectrum: slow-delta oscillations with spindles.
+  // 18-30 Hz, not 13-30: the spindle sits at the top of the alpha band, so its
+  // upper shoulder spills across 13 Hz into the beta window.
+  assert.ok(
+    dex.power(0.5, 4) > 10 * dex.power(18, 30),
+    'slow-delta should dominate the spectrum'
+  );
+  assert.ok(dex.avg('sr') < 1, 'dexmedetomidine does not suppress');
+});
+
+test('opioid alone: measured delta, high index, never suppressed', () => {
+  const op = run({
+    patient: MIDDLE_AGED,
+    doses: [{ drug: 'fentanyl', kind: 'bolus', t: 0, dose: 50 }]
+  });
+  const awake = run({ patient: MIDDLE_AGED, doses: [], seconds: 420 });
+  // Sebel 1981: high-dose fentanyl gives high-voltage slow delta. The awake
+  // trace is not a usable comparator for measured 1-4 Hz power, because blinks
+  // put a floor under it that no artifact flag removes, and that floor moves
+  // with how many blinks happen to fall in the window. Ketamine is the fair
+  // comparison: also non-GABAergic, also unconscious, no blinks.
+  const ket = run({
+    patient: MIDDLE_AGED,
+    doses: [{ drug: 'ketamine', kind: 'infusion', t: 0, rate: 25 }]
+  });
+  assert.ok(op.power(1, 4) > 2 * ket.power(1, 4), 'delta power up');
+  assert.ok(op.power(1, 4) > 5 * op.power(16, 30), 'and dominates the spectrum');
+  assert.ok(op.avg('index') < awake.avg('index') - 20, 'index falls');
+  assert.ok(op.avg('sr') < 1, 'opioids never suppress');
+});
+
+test('age: the same dialled sevoflurane suppresses the 90-year-old', () => {
+  // 1.8% is an ordinary dial. In a 90-year-old it is about 1.2 age-adjusted
+  // MAC; in a 30-year-old it is about 0.85.
+  const dose = [{ drug: 'sevoflurane', kind: 'inhaled', t: 0, percent: 1.8 }];
+  const old = run({ patient: NONAGENARIAN, doses: dose, seconds: 960, read: 50 });
+  const young = run({ patient: { ageYears: 30 }, doses: dose, seconds: 960, read: 50 });
+
+  // Schwerin 2024: lower concentrations suppress as age rises.
+  assert.ok(old.avg('sr') > 3, `measured suppression ratio ${old.avg('sr').toFixed(1)}%`);
+  assert.ok(young.avg('sr') < 1, `young suppression ratio ${young.avg('sr').toFixed(1)}%`);
+
+  // Purdon 2015: and the whole trace is smaller, which is the second half of
+  // why an index misleads here.
+  assert.ok(
+    old.power(0.5, 30) < young.power(0.5, 30) / 2,
+    'the elderly trace should carry far less power'
+  );
+});
+
+test('emergence in a 90-year-old on sevoflurane, ketamine and dexmedetomidine', () => {
+  // The case this module exists for, measured end to end. Sevoflurane off at
+  // 40 min, with ketamine and dexmedetomidine still on board.
+  const spec = {
+    patient: NONAGENARIAN,
+    doses: [
+      { drug: 'propofol', kind: 'bolus', t: 0, dose: 1.0 },
+      { drug: 'fentanyl', kind: 'bolus', t: 0, dose: 2 },
+      { drug: 'sevoflurane', kind: 'inhaled', t: 120, until: 2400, percent: 1.6 },
+      { drug: 'ketamine', kind: 'bolus', t: 1500, dose: 0.5 },
+      { drug: 'dexmedetomidine', kind: 'bolus', t: 1500, dose: 0.5 },
+      { drug: 'dexmedetomidine', kind: 'infusion', t: 1500, until: 2400, rate: 0.5 }
+    ],
+    events: [
+      { kind: 'induction', t: 0 },
+      { kind: 'intubation', t: 180 },
+      { kind: 'incision', t: 600 },
+      { kind: 'emergence', t: 2400 },
+      { kind: 'extubation', t: 3000 }
+    ]
+  };
+  // The same case with the ketamine dose removed, so the one interaction that
+  // has direct evidence behind it is isolated rather than inferred from a
+  // window where dexmedetomidine is also arriving.
+  const withoutKetamine = {
+    ...spec,
+    doses: spec.doses.filter((d) => d.drug !== 'ketamine')
+  };
+
+  const source = createPharmacodynamics(spec);
+  const sim = new Simulation({ source, seed: 11 });
+  const control = createPharmacodynamics(withoutKetamine);
+  const controlSim = new Simulation({ source: control, seed: 11 });
+
+  const windowOf = (s) => (fromS, toS) => {
+    const picked = s.epochs.filter((e) => e.t >= fromS && e.t < toS);
+    return {
+      index: mean(picked.map((e) => e.index).filter(Number.isFinite)),
+      sr: mean(picked.map((e) => e.sr)),
+      power: (lo, hi) =>
+        mean(picked.map((e) => bandPower({ df: e.df, power: e.left }, lo, hi)))
+    };
+  };
+  const window = windowOf(sim);
+  const controlWindow = windowOf(controlSim);
+
+  sim.advance(3300);
+  controlSim.advance(2400);
+
+  const maintenance = window(1000, 1400);
+  const triple = window(2000, 2380); // sevoflurane plus ketamine and dex
+  const emerging = window(2700, 3000);
+  const awakening = window(3100, 3300);
+
+  // 1. An ordinary 1.6% suppresses this patient, and it is measured, not set.
+  assert.ok(maintenance.sr > 3, `maintenance sr ${maintenance.sr.toFixed(1)}%`);
+
+  // 2. Adding ketamine lifts the suppression and the index, with the patient
+  //    no less anesthetised. This is the one interaction with direct evidence
+  //    behind it (Akeju 2016, isoflurane or desflurane plus ketamine, n = 9-10,
+  //    retrospective), and only its direction is evidenced.
+  const sameWithoutKetamine = controlWindow(2000, 2380);
+  assert.ok(triple.sr < maintenance.sr, 'ketamine should relieve the suppression');
+  assert.ok(
+    triple.sr < sameWithoutKetamine.sr - 1,
+    `sr ${triple.sr.toFixed(1)}% with ketamine vs ${sameWithoutKetamine.sr.toFixed(1)}% without`
+  );
+  assert.ok(
+    triple.power(8, 13) < 0.8 * sameWithoutKetamine.power(8, 13),
+    'and the alpha the volatile produced is cut back'
+  );
+
+  // Note what is NOT asserted: that measured gamma rises. It does not, and the
+  // reason is worth teaching. Ketamine's measured gamma gain is +1.8 dB at a
+  // full induction dose, so at 0.5 mg/kg on top of a volatile it is a fraction
+  // of a decibel, and in a 90-year-old whose whole trace is a third the
+  // amplitude it vanishes under the 30-45 Hz noise floor. The gamma signature
+  // a resident is shown on a ketamine spectrogram comes from an induction dose
+  // in a younger patient, which the ketamine test above checks directly.
+  assert.ok(source.at(2200).detail.sedation > 0.9, 'still deeply anesthetised');
+
+  // 3. Emergence: suppression gone, slow power falling, index climbing.
+  assert.ok(emerging.sr < 1, `emerging sr ${emerging.sr.toFixed(1)}%`);
+  assert.ok(emerging.power(0.5, 4) < maintenance.power(0.5, 4), 'slow power falls');
+  assert.ok(awakening.index > emerging.index, 'index climbs on the way out');
+  assert.ok(awakening.index > maintenance.index + 15, 'and ends far above depth');
+
+  // 4. Dexmedetomidine outlasts the sevoflurane, so the patient wakes through
+  //    a spindly, low-index picture. The resident's trap on the way out.
+  assert.ok(
+    source.at(3200).detail.ce.Dexmedetomidine > source.at(3200).detail.ce.Sevoflurane
+  );
+  assert.ok(source.at(3200).spindle > source.at(1200).spindle);
+});
