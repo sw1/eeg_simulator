@@ -103,7 +103,7 @@
       <div class="tools">
         <button id="alpha-delta" type="button">Alpha + slow and delta only</button>
         <button id="all-on" type="button">All waves on</button>
-        <button id="release" type="button">Reset sliders to state</button>
+        <button id="release" type="button" disabled>Clear changes</button>
         <label class="supp">Suppression
           <input id="supp" type="range" min="0" max="95" step="5"
             aria-label="Fraction of time suppressed">
@@ -121,6 +121,7 @@
           simulated trace it will look more certain than it ever is on a real one. Hover
           a marker to see what argued for it.</p>
       </details>
+      <p class="key">Shaded track: how far a slider still has to travel. The tick marks where it is heading.</p>
       <div id="rows"></div>
       <p id="by-hand" role="status"></p>
       <p id="hint" role="status"></p>

@@ -6,9 +6,13 @@
 // given rather than of the order the buttons were pressed in.
 import { createPharmacodynamics, DRUGS, SENSITIVITY } from '../pharmacodynamics.js';
 
-// rate ranges are the clinical dialling range, so a resident can order a big
-// infusion and see it land. bolusLabel names the button where "bolus" would
-// mislead: dexmedetomidine's reference dose is a load given over 10 minutes.
+// every drug has the same two controls, a bolus and an infusion, so the rows
+// read alike. rate ranges are the clinical dialling range, so a resident can
+// order a big infusion and see it land.
+// overMin: a dose nobody pushes fast. dexmedetomidine is loaded over 10 min,
+// and a fast push gives bradycardia and hypertension rather than the pattern
+// being taught, so the panel gives it as ten minute-by-minute steps. That
+// reaches the same effect-site peak about 5 min later, with a gentler front.
 const IV = [
   {
     key: 'propofol', bolus: 2, unit: 'mg/kg',
@@ -19,7 +23,7 @@ const IV = [
     rate: 20, rateUnit: 'µg/kg/min', rateMin: 0, rateMax: 100, rateStep: 5,
   },
   {
-    key: 'dexmedetomidine', bolus: 1, unit: 'µg/kg load', bolusLabel: 'Load',
+    key: 'dexmedetomidine', bolus: 1, unit: 'µg/kg', overMin: 10,
     rate: 0.7, rateUnit: 'µg/kg/h', rateMin: 0, rateMax: 1.5, rateStep: 0.1,
   },
   {
@@ -150,9 +154,16 @@ export class CasePanel {
     if (this.log.length > 14) this.log.pop();
   }
 
-  giveBolus(drug, dose, unit) {
-    this.doses.push({ drug, kind: 'bolus', t: this.now(), dose });
-    this.note(`${DRUGS[drug].label} ${dose} ${unit}`);
+  /** a bolus, or, when the drug is one that is loaded slowly, the same dose
+   *  as minute-by-minute steps over overMin minutes */
+  giveBolus(drug, dose, unit, overMin = 0) {
+    const n = overMin ? Math.round(overMin) : 1;
+    const t0 = this.now();
+    for (let i = 0; i < n; i++) {
+      this.doses.push({ drug, kind: 'bolus', t: t0 + i * 60, dose: dose / n });
+    }
+    this.note(`${DRUGS[drug].label} ${dose} ${unit}`
+      + (overMin ? ` over ${overMin} min` : ' bolus'));
     this.rebuild();
   }
 
@@ -186,7 +197,7 @@ export class CasePanel {
     const segment = { drug, kind: 'infusion', t: this.now(), rate };
     this.doses.push(segment);
     this.running.set(drug, segment);
-    this.note(`${DRUGS[drug].label} ${rate} ${unit}${word ? ` ${word}` : ''}`);
+    this.note(`${DRUGS[drug].label} infusion ${word ? `${word} ` : ''}${rate} ${unit}`);
   }
 
   /** set a vaporiser or the nitrous oxide dial to an end-tidal percentage */
@@ -274,9 +285,9 @@ export class CasePanel {
       });
       const give = el('button', {
         type: 'button',
-        textContent: d.bolusLabel ? `${DRUGS[d.key].label} ${d.bolusLabel.toLowerCase()}` : DRUGS[d.key].label,
+        textContent: `${DRUGS[d.key].label} bolus`,
       });
-      give.addEventListener('click', () => this.giveBolus(d.key, Number(dose.value), d.unit));
+      give.addEventListener('click', () => this.giveBolus(d.key, Number(dose.value), d.unit, d.overMin));
       const rate = el('input', {
         type: 'number', value: d.rate, step: d.rateStep, min: d.rateMin, max: d.rateMax,
         className: 'dose',
@@ -294,8 +305,11 @@ export class CasePanel {
         if (!this.running.has(d.key)) run.setAttribute('aria-pressed', 'false');
       });
       ivRow.append(el('span', { className: 'drug' }, [
-        give, dose, el('span', { className: 'unit', textContent: d.unit }),
-        run, rate, el('span', { className: 'unit', textContent: d.rateUnit }),
+        el('span', {}, [give, dose, el('span', {
+          className: 'unit',
+          textContent: d.overMin ? `${d.unit} over ${d.overMin} min` : d.unit,
+        })]),
+        el('span', {}, [run, rate, el('span', { className: 'unit', textContent: d.rateUnit })]),
       ]));
     }
 

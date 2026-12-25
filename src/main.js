@@ -42,20 +42,19 @@ function chooseState(key) {
   source.select(key, sim.t);
   // a state only shows if the waves are free to follow it
   waves.release();
-  waves.allOn();
   showState();
   showProgress();
 }
 
 function showProgress() {
   const { left, total } = source.remaining(sim.t);
-  const { label } = source.state;
+  const { label, done } = source.state;
   const moving = left > 0;
   $('progress').value = moving ? 1 - left / total : 1;
   const s = Math.ceil(left);
   $('progress-text').textContent = moving
     ? `Moving to ${label.toLowerCase()}, ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} left`
-    : `${label} reached`;
+    : done ?? `${label} reached`;
   $('jump').disabled = !moving;
 }
 
@@ -97,10 +96,9 @@ function setMode(wantCase) {
   $('states').hidden = wantCase;
   $('case-panel').hidden = !wantCase;
   press($('modes'), $(wantCase ? 'mode-case' : 'mode-states'));
+  // either way, the new source only shows if the waves are free to follow it
+  waves.release();
   if (wantCase) {
-    // a case only shows if the waves are free to follow it, same as a preset
-    waves.release();
-    waves.allOn();
     sim.setSource(casePanel.source);
     $('note').textContent = caseNote;
   } else {

@@ -1,6 +1,7 @@
 // the teaching half: one trace per band, their sum, and the sum's spectrum
 import { BANDS } from '../params.js';
 import { FS } from '../generator.js';
+import { headings } from '../heading.js';
 import { psd, toDb } from '../spectrum.js';
 import { fit, FONT } from './canvas.js';
 
@@ -87,16 +88,33 @@ export class Decomposition {
       'The same samples as this channel on the monitor. Uncheck a wave to see what it was contributing.');
   }
 
+  /** shade a slider's track from where it is to where it is heading. a slider
+   *  held by hand is going nowhere, so it gets no shading */
+  #shade(input, to, held) {
+    const lo = Number(input.min);
+    const range = Number(input.max) - lo;
+    const share = (v) => Math.min(1, Math.max(0, (v - lo) / range));
+    const at = share(Number(input.value));
+    const end = held ? at : share(to);
+    const moving = Math.abs(end - at) > 0.01;
+    input.classList.toggle('moving', moving);
+    input.style.setProperty('--at', at);
+    input.style.setProperty('--to', moving ? end : at);
+  }
+
   /** show the params in force; sliders follow the state until moved by hand */
   sync() {
     this.sim.refresh();
+    const to = headings(this.sim.source, this.sim.t);
     for (const { key } of BANDS) {
       const c = this.controls[key];
       const b = this.sim.unmuted.bands[key];
       for (const [field, unit, digits] of [['amp', 'µV', 1], ['freq', 'Hz', key === 'slow' ? 2 : 1]]) {
         const input = c[field];
         if (document.activeElement !== input || !input.matches(':active')) input.value = b[field];
-        input.parentElement.classList.toggle('held', this.sim.overrides[key]?.[field] !== undefined);
+        const byHand = this.sim.overrides[key]?.[field] !== undefined;
+        input.parentElement.classList.toggle('held', byHand);
+        this.#shade(input, to[`${field}-${key}`], byHand);
         input.parentElement.querySelector('output').textContent = `${b[field].toFixed(digits)} ${unit}`;
       }
       c.on.checked = !this.sim.muted.has(key);
@@ -108,6 +126,7 @@ export class Decomposition {
       this.supp.value = Math.round(100 * supp);
     }
     this.supp.parentElement.classList.toggle('held', held);
+    this.#shade(this.supp, 100 * to.supp, held);
     $('supp-out').textContent = `${Math.round(100 * supp)}%`;
 
     let note = '';
@@ -122,6 +141,7 @@ export class Decomposition {
       note += 'With waves switched off, the index and spectral edge describe only what is left.';
     }
     $('by-hand').textContent = note;
+    $('release').disabled = !(Object.keys(this.sim.overrides).length || held || this.sim.muted.size);
   }
 
   only(keys) {
@@ -134,7 +154,9 @@ export class Decomposition {
     this.sync();
   }
 
+  /** undo everything set by hand here: sliders, suppression, waves off */
   release() {
+    this.sim.muted.clear();
     this.sim.overrides = {};
     this.sim.scalars = {};
     this.sync();

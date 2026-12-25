@@ -84,8 +84,9 @@ export const STATES = [
   {
     key: 'emergence',
     label: 'Emergence',
+    done: 'Emergence finished, now awake',
     steps: [[90, LIGHTENING], [200, mixParams(LIGHTENING, AWAKE, 0.6)], [240, AWAKE]],
-    note: 'Slow power falls, alpha drifts faster and fades into beta, then muscle activity returns. About 4 minutes.',
+    note: 'Slow power falls, alpha drifts faster and fades into beta, then muscle activity returns. About 4 minutes, ending at the same settings as Awake.',
   },
 ];
 
@@ -106,6 +107,11 @@ export class StateSource {
     this.state = next;
     this.start = t;
     this.path = [[0, now], ...next.steps];
+  }
+
+  /** params once the chosen state is fully reached */
+  settled() {
+    return this.path.at(-1)[1];
   }
 
   /** seconds until the chosen state is fully reached, and the full length */
