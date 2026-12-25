@@ -74,6 +74,13 @@ export class Decomposition {
       rows.append(row);
       return row.querySelector('canvas');
     };
+    // suppression is a gate on the whole signal, not a wave, so it gets a
+    // single slider next to the buttons rather than a row of its own
+    this.supp = $('supp');
+    this.supp.addEventListener('input', () => {
+      this.sim.scalars.suppression = Number(this.supp.value) / 100;
+      this.sync();
+    });
     this.noise = extra('', 'The rest', '1/f noise, EMG, blinks',
       'Always present, so the rows add up to the trace exactly.');
     this.sum = extra('sum', '= Sum', 'what the monitor shows',
@@ -95,9 +102,21 @@ export class Decomposition {
       c.on.checked = !this.sim.muted.has(key);
       c.row.classList.toggle('off', this.sim.muted.has(key));
     }
+    const held = this.sim.scalars.suppression !== undefined;
+    const supp = held ? this.sim.scalars.suppression : this.sim.unmuted.suppression;
+    if (document.activeElement !== this.supp || !this.supp.matches(':active')) {
+      this.supp.value = Math.round(100 * supp);
+    }
+    this.supp.parentElement.classList.toggle('held', held);
+    $('supp-out').textContent = `${Math.round(100 * supp)}%`;
+
     let note = '';
     if (Object.keys(this.sim.overrides).length) {
       note = 'Some sliders are set by hand and will not follow the patient state. ';
+    }
+    if (held) {
+      note += 'Suppression is set by hand: it gates the whole signal off in episodes, '
+        + 'which is why it shows as black columns and a rising SR rather than as a wave. ';
     }
     if (this.sim.muted.size) {
       note += 'With waves switched off, the index and spectral edge describe only what is left.';
@@ -117,6 +136,7 @@ export class Decomposition {
 
   release() {
     this.sim.overrides = {};
+    this.sim.scalars = {};
     this.sync();
   }
 

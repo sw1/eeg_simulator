@@ -116,6 +116,9 @@ button[aria-pressed=true] { background: var(--accent); border-color: var(--accen
 .sliders input { width: 100%; accent-color: var(--c); height: 24px; margin: 0; }
 .sliders output { font-variant-numeric: tabular-nums; }
 .sliders .held output { font-weight: 700; }
+.tools label.supp input[type=range] { width: 124px; height: 24px; accent-color: var(--accent); }
+.tools label.supp output { min-width: 40px; font-variant-numeric: tabular-nums; }
+.tools label.supp.held output { font-weight: 700; }
 .row p { font-size: 14px; color: var(--soft); }
 #hint, #by-hand { font-size: 14px; color: var(--soft); }
 #by-hand { min-height: 1.45em; }

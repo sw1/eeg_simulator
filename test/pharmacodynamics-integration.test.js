@@ -51,9 +51,14 @@ function run({ patient, doses, events = [], seconds = 720, read = 50, seed = 7 }
 const MIDDLE_AGED = { ageYears: 50 };
 const NONAGENARIAN = { ageYears: 90, weightKg: 60 };
 
+// Read at 40 minutes, not 12: an infusion now reaches its plateau in about ten
+// minutes, so at 12 minutes the induction bolus is still most of the way up and
+// the two stack into burst suppression, which is true of the real drug too but
+// is not the maintenance picture these assertions are about.
 const propofolCase = () =>
   run({
     patient: MIDDLE_AGED,
+    seconds: 2400,
     doses: [
       { drug: 'propofol', kind: 'bolus', t: 0, dose: 2 },
       { drug: 'propofol', kind: 'infusion', t: 0, rate: 110 }
