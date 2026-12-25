@@ -97,3 +97,15 @@ test('a source reports how long the chosen state still takes', () => {
   assert.deepEqual(source.remaining(130), { left: 210, total: 240 });
   assert.equal(source.remaining(400).left, 0);
 });
+
+test('suppression set by hand gates the signal and reads back as SR', () => {
+  const sim = new Simulation({ source: new StateSource('surgical'), seed: 5 });
+  sim.advance(300);
+  assert.ok(sim.epochs.slice(-50).every((e) => e.sr === 0), 'nothing to start with');
+  sim.scalars.suppression = 0.6;
+  sim.refresh();
+  sim.advance(300);
+  const sr = mean(sim.epochs.slice(-50).map((e) => e.sr));
+  assert.ok(Math.abs(sr - 60) < 15, `suppression ratio ${sr.toFixed(1)}`);
+  assert.ok(sim.epochs.slice(-50).some((e) => e.flat), 'and shows as flat epochs');
+});

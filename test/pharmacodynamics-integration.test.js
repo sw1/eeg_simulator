@@ -52,9 +52,14 @@ function run({ patient, doses, events = [], seconds = 720, read = 50, seed = 7 }
 const MIDDLE_AGED = { ageYears: 50 };
 const NONAGENARIAN = { ageYears: 90, weightKg: 60 };
 
+// Read at 40 minutes, not 12: an infusion now reaches its plateau in about ten
+// minutes, so at 12 minutes the induction bolus is still most of the way up and
+// the two stack into burst suppression, which is true of the real drug too but
+// is not the maintenance picture these assertions are about.
 const propofolCase = () =>
   run({
     patient: MIDDLE_AGED,
+    seconds: 2400,
     doses: [
       { drug: 'propofol', kind: 'bolus', t: 0, dose: 2 },
       { drug: 'propofol', kind: 'infusion', t: 0, rate: 110 }
@@ -268,7 +273,15 @@ test('emergence in a 90-year-old on sevoflurane, ketamine and dexmedetomidine', 
   assert.ok(emerging.sr < 1, `emerging sr ${emerging.sr.toFixed(1)}%`);
   assert.ok(emerging.power(0.5, 4) < maintenance.power(0.5, 4), 'slow power falls');
   assert.ok(awakening.index > emerging.index, 'index climbs on the way out');
-  assert.ok(awakening.index > maintenance.index + 15, 'and ends far above depth');
+  // The margin is 10, not 15, and it is squeezed from both ends on purpose.
+  // The soft toe on the suppression curve lifts the maintenance index (the
+  // suppression ratio at 1.6% in a 90-year-old is now 18%, not 27%), and the
+  // loaded dexmedetomidine infusion is still at ce > 1 when the sevoflurane has
+  // long gone, which holds the awakening index down. Both are deliberate.
+  assert.ok(awakening.index > maintenance.index + 10, 'and ends well above depth');
+  // But it does not get near an awake trace, which reads in the 90s here: this
+  // is the dexmedetomidine trap, and it is the point of the case.
+  assert.ok(awakening.index < 70, `still not awake: ${awakening.index.toFixed(1)}`);
 
   // 4. Dexmedetomidine outlasts the sevoflurane, so the patient wakes through
   //    a spindly, low-index picture. The resident's trap on the way out.

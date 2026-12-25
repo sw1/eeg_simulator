@@ -6,11 +6,26 @@
 // given rather than of the order the buttons were pressed in.
 import { createPharmacodynamics, DRUGS, SENSITIVITY } from '../pharmacodynamics.js';
 
+// rate ranges are the clinical dialling range, so a resident can order a big
+// infusion and see it land. bolusLabel names the button where "bolus" would
+// mislead: dexmedetomidine's reference dose is a load given over 10 minutes.
 const IV = [
-  { key: 'propofol', bolus: 2, unit: 'mg/kg', rate: 100, rateUnit: 'µg/kg/min' },
-  { key: 'ketamine', bolus: 0.5, unit: 'mg/kg', rate: 20, rateUnit: 'µg/kg/min' },
-  { key: 'dexmedetomidine', bolus: 0.5, unit: 'µg/kg', rate: 0.5, rateUnit: 'µg/kg/h' },
-  { key: 'fentanyl', bolus: 2, unit: 'µg/kg', rate: 1, rateUnit: 'µg/kg/min' },
+  {
+    key: 'propofol', bolus: 2, unit: 'mg/kg',
+    rate: 100, rateUnit: 'µg/kg/min', rateMin: 0, rateMax: 300, rateStep: 25,
+  },
+  {
+    key: 'ketamine', bolus: 0.5, unit: 'mg/kg',
+    rate: 20, rateUnit: 'µg/kg/min', rateMin: 0, rateMax: 100, rateStep: 5,
+  },
+  {
+    key: 'dexmedetomidine', bolus: 1, unit: 'µg/kg load', bolusLabel: 'Load',
+    rate: 0.7, rateUnit: 'µg/kg/h', rateMin: 0, rateMax: 1.5, rateStep: 0.1,
+  },
+  {
+    key: 'fentanyl', bolus: 2, unit: 'µg/kg',
+    rate: 1, rateUnit: 'µg/kg/min', rateMin: 0, rateMax: 5, rateStep: 0.5,
+  },
 ];
 
 const VOLATILES = [
@@ -141,14 +156,30 @@ export class CasePanel {
       this.running.delete(drug);
       this.note(`${DRUGS[drug].label} infusion off`);
       button.setAttribute('aria-pressed', 'false');
-    } else {
-      const segment = { drug, kind: 'infusion', t: this.now(), rate };
-      this.doses.push(segment);
-      this.running.set(drug, segment);
-      this.note(`${DRUGS[drug].label} ${rate} ${unit}`);
+    } else if (rate > 0) {
+      this.#startInfusion(drug, rate, unit);
       button.setAttribute('aria-pressed', 'true');
     }
     this.rebuild();
+  }
+
+  /** change the rate of a running infusion: close the segment, open a new one,
+   *  so the history stays a list of what was actually running when */
+  setRate(drug, rate, unit) {
+    const open = this.running.get(drug);
+    if (!open || open.rate === rate) return;
+    open.until = this.now();
+    this.running.delete(drug);
+    if (rate > 0) this.#startInfusion(drug, rate, unit, 'now');
+    else this.note(`${DRUGS[drug].label} infusion off`);
+    this.rebuild();
+  }
+
+  #startInfusion(drug, rate, unit, word = '') {
+    const segment = { drug, kind: 'infusion', t: this.now(), rate };
+    this.doses.push(segment);
+    this.running.set(drug, segment);
+    this.note(`${DRUGS[drug].label} ${rate} ${unit}${word ? ` ${word}` : ''}`);
   }
 
   /** set a vaporiser or the nitrous oxide dial to an end-tidal percentage */
@@ -234,15 +265,31 @@ export class CasePanel {
         type: 'number', value: d.bolus, step: d.bolus / 4, min: 0, className: 'dose',
         'aria-label': `${DRUGS[d.key].label} bolus in ${d.unit}`,
       });
-      const give = el('button', { type: 'button', textContent: DRUGS[d.key].label });
+      const give = el('button', {
+        type: 'button',
+        textContent: d.bolusLabel ? `${DRUGS[d.key].label} ${d.bolusLabel.toLowerCase()}` : DRUGS[d.key].label,
+      });
       give.addEventListener('click', () => this.giveBolus(d.key, Number(dose.value), d.unit));
+      const rate = el('input', {
+        type: 'number', value: d.rate, step: d.rateStep, min: d.rateMin, max: d.rateMax,
+        className: 'dose',
+        'aria-label': `${DRUGS[d.key].label} infusion rate in ${d.rateUnit}`,
+      });
       const run = el('button', {
         type: 'button', textContent: 'Infuse', className: 'small',
-        'aria-label': `${DRUGS[d.key].label} infusion at ${d.rate} ${d.rateUnit}`,
+        'aria-label': `${DRUGS[d.key].label} infusion on or off`,
       });
       run.setAttribute('aria-pressed', 'false');
-      run.addEventListener('click', () => this.toggleInfusion(d.key, d.rate, d.rateUnit, run));
-      ivRow.append(el('span', { className: 'drug' }, [give, dose, el('span', { className: 'unit', textContent: d.unit }), run]));
+      run.addEventListener('click', () => this.toggleInfusion(d.key, Number(rate.value), d.rateUnit, run));
+      // while it is running, the box is the pump's dial
+      rate.addEventListener('change', () => {
+        this.setRate(d.key, Number(rate.value), d.rateUnit);
+        if (!this.running.has(d.key)) run.setAttribute('aria-pressed', 'false');
+      });
+      ivRow.append(el('span', { className: 'drug' }, [
+        give, dose, el('span', { className: 'unit', textContent: d.unit }),
+        run, rate, el('span', { className: 'unit', textContent: d.rateUnit }),
+      ]));
     }
 
     const gasRow = el('div', { className: 'tools' });

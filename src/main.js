@@ -94,6 +94,9 @@ function setMode(wantCase) {
   $('case-panel').hidden = !wantCase;
   press($('modes'), $(wantCase ? 'mode-case' : 'mode-states'));
   if (wantCase) {
+    // a case only shows if the waves are free to follow it, same as a preset
+    waves.release();
+    waves.allOn();
     sim.setSource(casePanel.source);
     $('note').textContent = caseNote;
   } else {

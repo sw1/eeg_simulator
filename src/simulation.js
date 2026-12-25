@@ -23,6 +23,7 @@ export class Simulation {
     this.epochCount = 0;
     this.flatSeen = 0;
     this.overrides = {}; // band -> { amp?, freq? }, set by the sliders
+    this.scalars = {}; // suppression and friends, when set by hand
     this.muted = new Set();
     this.params = this.#resolve();
   }
@@ -41,6 +42,7 @@ export class Simulation {
     for (const key of BAND_KEYS) {
       Object.assign(p.bands[key], this.overrides[key]);
     }
+    Object.assign(p, this.scalars);
     this.unmuted = resolveParams(p);
     for (const key of BAND_KEYS) {
       if (this.muted.has(key)) p.bands[key].amp = 0;

@@ -191,10 +191,22 @@ This model follows the spectrograms, with a clear hump distinctly smaller than
 propofol's alpha. So the spindle amplitude is tagged `assumption`, not
 `measured`; only its frequency is measured.
 
-Note on the kinetics: with a 100 min effect-site half-life, an infusion without
-a loading dose takes a long time to produce visible spindles. That is roughly
-true clinically and it is why the source study loaded first, but it means a
-resident who types an infusion alone will see very little for a long while.
+Note on the kinetics: with a 100 min effect-site half-life, an unloaded
+infusion needs over eight hours to reach its own steady state, so the
+reference rate used to mean nothing at all inside a one-hour case. Every
+intravenous drug now carries a `loadOverMin`, and an infusion is modelled as
+coming with the loading dose that brings the effect site to the infusion's
+plateau in about that many minutes: 10 for propofol, fentanyl and ketamine, 15
+for dexmedetomidine, 5 for remifentanil. That is the plateau principle, and it
+is how these infusions are actually started.
+
+The load is a real dose inside the model rather than a reshaped curve, so the
+steady state is unchanged (the reference rate still means ce = 1), stopping an
+infusion still washes out at `tHalfElim`, and turning a running infusion up
+loads only the difference. The numbers themselves are `assumption`: they are
+how long a loaded infusion takes to settle clinically, not a fitted parameter.
+Giving the loading dose explicitly as well, which the panel's Load button does,
+runs deeper than the plateau on purpose, as it does in a real patient.
 
 ### Opioids
 

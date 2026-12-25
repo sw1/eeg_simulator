@@ -59,6 +59,13 @@ export const AWAKE_BASELINE = {
  *   kind        'iv' (bolus and/or infusion) or 'inhaled' (dialled MAC)
  *   refBolus    the bolus dose, per kg, that peaks at ce = 1
  *   refRate     the infusion rate, per kg, that reaches ce = 1 at steady state
+ *   loadOverMin how long an infusion takes to reach that steady state. An
+ *               unloaded infusion of a drug with a long half-life needs five
+ *               of them, which for dexmedetomidine is over eight hours, so an
+ *               ordered rate would never mean anything in a one-hour case.
+ *               Clinically an infusion is loaded, and this is the plateau
+ *               principle in one number: the gap to steady state closes over
+ *               roughly this many minutes. Washout still follows tHalfElim.
  *   tHalfElim   effect-site decay half-life, minutes: how fast ce falls after
  *               a bolus. Lumps redistribution and elimination into one
  *               exponential, which is wrong in detail but right in direction.
@@ -79,6 +86,7 @@ export const DRUGS = {
       kind: 'iv',
       refBolus: 2.0, // mg/kg
       refRate: 100, // µg/kg/min
+      loadOverMin: { value: 10, src: 'assumption' },
       tHalfElim: { value: 12, src: 'assumption' },
       tHalfKe0: { value: 1.7, src: 'assumption' }
     },
@@ -188,6 +196,7 @@ export const DRUGS = {
       kind: 'iv',
       refBolus: 1.5, // mg/kg, the induction range Akeju 2016 studied
       refRate: 20, // µg/kg/min
+      loadOverMin: { value: 10, src: 'assumption' },
       tHalfElim: { value: 14, src: 'assumption' },
       tHalfKe0: { value: 1.0, src: 'assumption' }
     },
@@ -230,6 +239,7 @@ export const DRUGS = {
       kind: 'iv',
       refBolus: 1.0, // µg/kg over 10 min, the loading dose Akeju 2014 used
       refRate: 0.7, // µg/kg/h, the maintenance rate Akeju 2014 used
+      loadOverMin: { value: 15, src: 'assumption' },
       tHalfElim: { value: 100, src: 'assumption' },
       tHalfKe0: { value: 8, src: 'assumption' }
     },
@@ -273,6 +283,7 @@ export const DRUGS = {
       kind: 'iv',
       refBolus: 30, // µg/kg: the high-dose cardiac range Sebel 1981 studied
       refRate: 0.5, // µg/kg/min
+      loadOverMin: { value: 10, src: 'assumption' },
       tHalfElim: { value: 30, src: 'assumption' },
       tHalfKe0: { value: 5, src: 'assumption' }
     },
@@ -304,6 +315,7 @@ export const DRUGS = {
       kind: 'iv',
       refBolus: 1.0, // µg/kg
       refRate: 0.25, // µg/kg/min
+      loadOverMin: { value: 5, src: 'assumption' },
       tHalfElim: { value: 4, src: 'assumption' },
       tHalfKe0: { value: 1.2, src: 'assumption' }
     },

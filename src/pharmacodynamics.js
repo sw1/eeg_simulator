@@ -99,6 +99,31 @@ function infusionStep(tau, kElim, kE0) {
 }
 
 /**
+ * Weight of the virtual loading dose that goes with a unit infusion: the bolus
+ * that brings the effect site to the infusion's plateau by loadS seconds, which
+ * is the plateau principle as it is actually practised. Without it an unloaded
+ * infusion needs five elimination half-lives, over eight hours for
+ * dexmedetomidine, so an ordered rate would mean nothing inside a case.
+ *
+ * It is a real dose in the model, not a reshaped step, so it decays with
+ * tHalfElim like everything else and stopping the infusion still washes out at
+ * the drug's own rate. It peaks above the plateau on the way, as a clinical
+ * load does.
+ */
+function loadWeight(loadS, kElim, kE0) {
+  // Match the gap where the load and the infusion together are largest, which
+  // for a slow drug is the load's own peak rather than loadS itself; matching
+  // at loadS alone would overshoot the plateau by a third later on.
+  let worst = 0;
+  for (let tau = loadS; tau <= 20 * loadS; tau += loadS / 10) {
+    const k = bolusKernel(tau, kElim, kE0);
+    if (k < 1e-6) continue;
+    worst = Math.max(worst, k / Math.max(1 - infusionStep(tau, kElim, kE0), 1e-6));
+  }
+  return worst > 0 ? 1 / worst : 0;
+}
+
+/**
  * Unit step response of two cascaded first-order lags, used for an inhaled
  * agent: the circuit and alveolar wash-in, then blood to brain.
  */
@@ -175,6 +200,17 @@ function compileDoses(doses, ageYears) {
     }
   }
 
+  // An infusion is loaded only for the rate it adds: starting at 0.7 loads 0.7,
+  // turning that up to 1.0 loads 0.3, and turning it down loads nothing.
+  for (const entry of byDrug.values()) {
+    entry.infusions.sort((a, b) => a.t - b.t);
+    let running = 0;
+    for (const inf of entry.infusions) {
+      inf.load = Math.max(0, inf.ce - running);
+      running = inf.ce;
+    }
+  }
+
   // Inhaled agents are dialled, so overlapping segments are a schedule, not a
   // sum: turn them into a step series of (time, level) changes.
   for (const entry of byDrug.values()) {
@@ -223,11 +259,15 @@ function ceAt(entry, t) {
   for (const b of entry.boluses) {
     if (t > b.t) ce += b.ce * bolusKernel(t - b.t, kElim, kE0);
   }
+  const w = k.loadOverMin ? loadWeight(k.loadOverMin.value * 60, kElim, kE0) : 0;
   for (const inf of entry.infusions) {
     if (t <= inf.t) continue;
     let s = infusionStep(t - inf.t, kElim, kE0);
     if (t > inf.until) s -= infusionStep(t - inf.until, kElim, kE0);
     ce += inf.ce * s;
+    // only the step up in rate is loaded, so turning a running infusion up
+    // loads the difference and turning it down loads nothing
+    if (inf.load > 0) ce += inf.load * w * bolusKernel(t - inf.t, kElim, kE0);
   }
   return ce > 0 ? ce : 0;
 }
