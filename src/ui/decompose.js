@@ -4,6 +4,7 @@ import { FS } from '../generator.js';
 import { headings } from '../heading.js';
 import { psd, toDb } from '../spectrum.js';
 import { fit, FONT } from './canvas.js';
+import { FEATURES } from '../features.js';
 
 export const COLORS = {
   slow: '#5b3f9e',
@@ -15,6 +16,10 @@ export const COLORS = {
   noise: '#5d6b70',
 };
 const INK = '#16242b';
+// which row a detected pattern belongs on. only the patterns that live in one
+// band get a flag: fast activity is spread over beta, gamma and muscle, and
+// bursts gate every row at once, so pointing at a single row would mislead.
+const ROW_OF = { spindle: 'alpha', alpha: 'alpha', theta: 'theta' };
 const SCALES = [1.35, 2, 3, 4.5]; // µV per pixel, shared by every row
 const GREEK = { delta: 'δ', theta: 'θ', alpha: 'α', beta: 'β', gamma: 'γ' };
 const DB = [-20, 30];
@@ -185,6 +190,7 @@ export class Decomposition {
     for (const { key } of BANDS) {
       const x = this.sim.recentComponent(key, this.channel, n, end);
       this.#wave(this.controls[key].canvas, x, COLORS[key], this.magnify);
+      this.#flag(this.controls[key].canvas, key);
     }
     const noise = new Float32Array(n);
     for (const key of ['background', 'emg', 'blink']) {
@@ -193,6 +199,28 @@ export class Decomposition {
     this.#wave(this.noise, noise, COLORS.noise, this.magnify);
     this.#wave(this.sum, this.sim.recent(this.channel, n, end), INK, false, true);
     this.#spectrum();
+  }
+
+  /** name the pattern the detectors found in this band, if any. deliberately
+   *  unlike the chip on the sweep: a bar and a word, no box, because this row
+   *  is the recipe rather than what a monitor would hand you */
+  #flag(canvas, key) {
+    if (!this.labels?.on) return;
+    const found = this.sim.features.filter(
+      (f) => ROW_OF[f.key] === key && this.labels.show.has(f.key),
+    );
+    if (!found.length) return;
+    // not fit(), which would clear the wave just drawn; the context keeps the
+    // transform fit() set, so these are css pixels
+    const g = canvas.getContext('2d');
+    const h = canvas.clientHeight;
+    const feature = FEATURES.find((f) => f.key === found[0].key);
+    const hidden = this.labels.quiz && !this.labels.revealed.has(feature.key);
+    g.fillStyle = feature.color;
+    g.fillRect(0, 4, 3, h - 8);
+    g.font = `600 12px ${FONT}`;
+    g.textAlign = 'left';
+    g.fillText(hidden ? 'Pattern found' : feature.label, 8, 14);
   }
 
   #wave(canvas, x, color, magnify, bar = false) {
