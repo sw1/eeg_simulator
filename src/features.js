@@ -122,12 +122,14 @@ const T = {
 
 /**
  * What one epoch looks like. `spec` is the averaged spectrum the monitor just
- * measured, `x` ten seconds of the same samples, `quiet` whether the epoch was
- * suppressed or full of artifact. Returns a candidate per feature with the
- * evidence that argued for it, so a learner can be shown why a label appeared
- * and can disagree with it.
+ * measured, `x` ten seconds of the same samples, `flat` whether the epoch was
+ * suppressed, `artifact` whether it was rejected. A rejected epoch argues for
+ * nothing, bursts included: a blink is not a flat stretch. Returns a candidate
+ * per feature with the evidence that argued for it, so a learner can be shown
+ * why a label appeared and can disagree with it.
  */
-export function readEpoch(spec, x, quiet) {
+export function readEpoch(spec, x, { flat = false, artifact = false } = {}) {
+  const quiet = flat || artifact;
   const broad = bandPower(spec, 1, 45);
   const shareOf = (lo, hi) => (broad > 0 ? bandPower(spec, lo, hi) / broad : 0);
   const a = peak(spec, 8, 15);
@@ -169,7 +171,7 @@ export function readEpoch(spec, x, quiet) {
       evidence: `${(100 * shareOf(20, 45)).toFixed(0)}% of the power above 20 Hz, on a slow background, with no muscle above 50 Hz`,
     },
     burst: {
-      on: quiet,
+      on: flat && !artifact,
       evidence: 'flat stretches between bursts, not a wave',
     },
   };
@@ -187,8 +189,8 @@ export class FeatureDetector {
   }
 
   /** returns the features on now, each with when it started and why */
-  push(spec, x, quiet, t) {
-    const read = readEpoch(spec, x, quiet);
+  push(spec, x, epoch, t) {
+    const read = readEpoch(spec, x, epoch);
     for (const key of FEATURE_KEYS) {
       const s = this.state[key];
       const { on, evidence, hz } = read[key];

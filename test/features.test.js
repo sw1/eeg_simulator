@@ -73,3 +73,13 @@ test('a volatile gets its theta hump, ketamine its fast activity', () => {
   const ket = marks(drugs([{ drug: 'ketamine', kind: 'bolus', t: 0, dose: 2 }]), 420);
   assert.ok(ket.share('fast') > 0.5, `fast activity marked ${ket.share('fast')}`);
 });
+
+test('blinks while awake are never marked as bursts', () => {
+  for (const seed of [1, 2, 3]) {
+    const sim = new Simulation({ source: new StateSource('awake'), seed });
+    sim.advance(600);
+    const count = (f) => sim.epochs.filter(f).length;
+    assert.ok(count((e) => e.artifact) > 10, 'there are blinks to be fooled by');
+    assert.equal(count((e) => e.marks.includes('burst')), 0, `seed ${seed}`);
+  }
+});
