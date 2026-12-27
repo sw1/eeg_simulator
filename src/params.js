@@ -15,6 +15,8 @@
  * @property {number} background   µV RMS of 1/f noise
  * @property {number} spindle      0-1, how far alpha waxes and wanes; when > 0,
  *                                 alpha amp is the RMS at the top of a spindle
+ * @property {number} coupling     -1 to 1, alpha size against the slow wave: above 0
+ *                                 largest on the crests, below 0 in the troughs
  * @property {number} suppression  0-1, target fraction of time suppressed
  * @property {number} emg          0-1, frontalis activity
  * @property {number} blink        0-1, eye blink rate
@@ -45,6 +47,7 @@ export const DEFAULTS = {
   },
   background: 2,
   spindle: 0,
+  coupling: 0,
   suppression: 0,
   emg: 0,
   blink: 0,
@@ -54,6 +57,7 @@ export const DEFAULTS = {
 const SCALARS = {
   background: [0, 20],
   spindle: [0, 1],
+  coupling: [-1, 1],
   suppression: [0, 1],
   emg: [0, 1],
   blink: [0, 1],

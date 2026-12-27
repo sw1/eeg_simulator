@@ -8,8 +8,10 @@ import { FS } from '../src/generator.js';
 import { Simulation } from '../src/simulation.js';
 import { createPharmacodynamics } from '../src/pharmacodynamics.js';
 import {
-  VIEW_N, findFlats, findSpindles, propofolExample, rhythm, slowWaveExample, snapshot,
+  RIDE, VIEW_N, findFlats, findSpindles, propofolExample, rhythm, rideExamples,
+  slowWaveExample, snapshot,
 } from '../src/closeup.js';
+import { bandPower } from '../src/spectrum.js';
 import { StateSource } from '../src/states.js';
 
 /** dexmedetomidine held at steady state, with the true spindle times */
@@ -142,4 +144,36 @@ test('a minute with no burst in it still has views to step through', () => {
   assert.equal(bursts.onsets.length, 0);
   assert.ok(bursts.views.length > 1);
   assert.equal(bursts.open, bursts.views.length - 1);
+});
+
+/** a preset state held still, with alpha tied to the slow wave by `coupling` */
+function tied(key, coupling, seed) {
+  const params = { ...new StateSource(key).settled(), coupling };
+  const sim = new Simulation({ source: { at: () => params }, seed });
+  sim.advance(60);
+  return snapshot(sim, 0).ride;
+}
+
+test('crest and trough are told apart from the samples, and neither is invented', () => {
+  for (const seed of [1, 2, 3, 4]) {
+    assert.equal(tied('surgical', RIDE, seed).pattern, 'crest');
+    assert.equal(tied('surgical', -RIDE, seed).pattern, 'trough');
+    for (const key of ['surgical', 'awake', 'burst']) {
+      const { r, pattern } = tied(key, 0, seed);
+      assert.equal(pattern, null, `${key}, seed ${seed}: r ${r}`);
+    }
+  }
+});
+
+test('the two examples share a slow wave and a spectrum, and differ in timing', () => {
+  const { crest, trough } = rideExamples();
+  assert.equal(crest.pattern, 'crest');
+  assert.equal(trough.pattern, 'trough');
+  const slow = (e) => e.sim.recentComponent('slow', 0, 60 * FS);
+  assert.deepEqual(slow(crest), slow(trough));
+  const { df } = crest.spec;
+  for (let hz = 1; hz < 30; hz++) {
+    const gap = 10 * Math.log10(bandPower(crest.spec, hz, hz + 1) / bandPower(trough.spec, hz, hz + 1));
+    assert.ok(Math.abs(gap) < 1.5, `${hz} Hz: ${gap.toFixed(2)} dB, df ${df}`);
+  }
 });
