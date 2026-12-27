@@ -32,6 +32,24 @@ function setSensitive(casePanel, on) {
 }
 
 /**
+ * dial a vaporiser through the panel's own select, so the dial shows what is
+ * running. setInhaled alone changes the model but leaves the select on "off",
+ * which reads as a bug to anyone who presses a Show me button and then looks
+ * at the panel.
+ */
+function setGas(casePanel, drug, percent) {
+  const dial = globalThis.document?.querySelector(
+    `[aria-label="${drug === 'sevoflurane' ? 'Sevoflurane' : drug} end-tidal percentage"]`,
+  );
+  if (dial) {
+    dial.value = String(percent);
+    dial.dispatchEvent(new Event('change'));
+    return;
+  }
+  casePanel.setInhaled(drug, percent);
+}
+
+/**
  * start an infusion through the panel, so the pump shows as running and the
  * plateau load is given. The panel's Infuse button is found by its own label;
  * without a DOM the pressed state is simply not drawn anywhere.
@@ -123,6 +141,23 @@ export const EXAMPLES = {
     casePanel.giveBolus('propofol', 1.3, 'mg/kg');
     casePanel.addEvent('laryngoscopy', 'Laryngoscopy');
     sim.advance(180);
+  },
+
+  // the elderly alpha dropout, as a matched pair: both are near 1 age-adjusted
+  // MAC, so the dose is matched and only the brain differs. 2.2% at 30 is
+  // 1.00 aaMAC; 1.4% at 90 is 0.93, the closest the dial gets to it.
+  'young-alpha': (controls) => {
+    const { sim, casePanel } = controls;
+    freshCase(controls, 30);
+    setGas(casePanel, 'sevoflurane', 2.2);
+    sim.advance(600);
+  },
+
+  'elderly-alpha': (controls) => {
+    const { sim, casePanel } = controls;
+    freshCase(controls, 90);
+    setGas(casePanel, 'sevoflurane', 1.4);
+    sim.advance(600);
   },
 
   // the case the drug model was built for: three signatures on an aged brain
