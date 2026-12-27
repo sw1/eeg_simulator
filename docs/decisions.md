@@ -792,11 +792,12 @@ part of the model is the part the headline case depends on.
 
 ---
 
-## D-17 OPEN: peak-max versus trough-max alpha, and a premise the papers did not support
+## D-17 Peak-max versus trough-max alpha: built, but as a depth sign, not a vulnerability marker
 
-**Status** open; plan with Steve, no code · **Lives in** nothing yet;
-measurement in `/channel_private/alpha-phase.md`, mock-up in
-`/mnt/project-files/alpha-phase/crest-vs-trough-mockup.png`
+**Status** settled · **Decided** Steve approved the plan card, 2026-12-27, PRs
+16 and 17 · **Lives in** `src/generator.js` and `src/params.js` (`coupling`),
+`src/closeup.js` (`CLEAR`), `src/ui/closeup.js`, wave-panel switch, Teaching
+guide
 
 **Question.** Should the simulator produce phase-amplitude coupling between the
 slow wave and the alpha envelope, and is "peak-max versus trough-max separates
@@ -804,30 +805,50 @@ the healthy from the vulnerable brain" a teachable claim?
 
 **Evidence.**
 
-- [measured] The simulator makes **neither** pattern: every band is independent
+- [measured] The simulator made **neither** pattern: every band was independent
   in `src/generator.js`. Signed coupling 0.00–0.01 (sd 0.07–0.10) across three
-  states, three drug cases and emergence, 20 seeds × 60 s.
-- [measured, prototype] Alpha gain `1 + d·tanh(slow/rms)`, rescaled to the same
+  states, three drug cases and emergence, 20 seeds × 60 s. So this needed a
+  generator change, not a new view.
+- [published, abstracts only] **The premise we started from is not supported.**
+  Purdon 2013 PNAS (10.1073/pnas.1221180110, n = 10 volunteers) describes
+  peak-max in profound propofol unconsciousness and trough-max going in and out:
+  it is about *depth*. Gutiérrez 2021 *Anesth Analg*
+  (10.1213/ANE.0000000000005262, MoCA < 26 n = 12 vs n = 23) found the
+  low-cognition group had **stronger** peak-max at the same age-adjusted MAC,
+  which the authors read as possible relative overdose — the opposite direction
+  to "weak coupling marks a vulnerable brain". Li 2024
+  (10.1088/1361-6579/ad46e0, desflurane, n = 41) found the pattern less
+  pronounced with age.
+- [measured, prototype] Alpha gain `1 + d·tanh(slow/rms)`, rescaled to hold the
   alpha RMS, with d = 0.7 gives +0.47 / −0.44. Eight-second views read the right
   way in 167 of 180, wrong in 0, too weak to call in 13. Crest and trough spectra
   match within 0.5 dB in every 1 Hz bin over 20 runs, so the "invisible on the
-  spectrum" teaching point holds.
-- [published, abstracts only] **The premise is not supported.** Purdon 2013 PNAS
-  (10.1073/pnas.1221180110) describes peak-max in profound propofol
-  unconsciousness and trough-max going in and out: it is about *depth*.
-  Gutierrez 2021 *Anesth Analg* (10.1213/ANE.0000000000005262, MoCA < 26 n = 12
-  vs n = 23) found low-cognition patients had **stronger** peak-max at the same
-  age-adjusted MAC, read by the authors as relative overdose. Li 2024
-  (10.1088/1361-6579/ad46e0, desflurane, n = 41) found the pattern less
-  pronounced with age.
+  spectrum" teaching point holds and is the reason the close-up exists.
+- [measured, as shipped] Detection is the correlation of alpha's outline with the
+  slow wave, read off the drawn samples, named when it exceeds 0.25 in size
+  [hand-set]. Over 20 one-minute runs per cell it named the pattern in 16–20 of
+  20 at surgical depth and on propofol, dexmedetomidine and burst suppression,
+  and never named one when coupling was off. Awake it fires in 1–4 of 20, which
+  is noise in a trace with no slow wave to couple to.
 
-**Where it stands.** A plan card is with Steve and no code has been written. If
-it is built, it should be taught as a depth and transition signature, off by
-default, not as a vulnerability marker.
+**Options.** (1) Don't build it; the model simply lacks a real emergence
+signature. (2) Build it and teach it as the vulnerability marker we originally
+had in mind. (3) Build it, default it off, and teach it as a depth and
+transition sign with the cognition finding stated as the authors read it.
 
-**Residual risk.** This is the one place where the evidence contradicted the
-teaching point we started from, rather than the model. If it gets built on the
-original premise it will teach something the literature does not say.
+**Decision.** Option 3. `coupling` defaults to 0, so with the switch off the
+output is byte-identical to before on all four preset states tested; clearing
+changes, choosing a state or switching mode resets it. The close-up says the
+pattern is set by hand and does not follow the depth of the case.
+
+**What would change it.** A study measuring the coupling direction against depth
+within patients, which would let a drug or a depth set it instead of a switch.
+
+**Residual risk.** Three things a resident could wrongly take away. No drug in
+this model produces the pattern: a human sets it, so it cannot be used to show
+that propofol causes peak-max. Its strength is hand-set. And the example seed was
+chosen out of 60 because it shows both patterns plainly, so it is a clean case,
+not a typical one.
 
 ---
 
@@ -913,3 +934,46 @@ Listed so they are not mistaken for settled.
 - **Not modelled at all:** hypothermia, hypotension, hypoglycaemia, cerebral
   ischaemia, seizure, nitrous oxide's band effects (all assumptions), sex, ASA,
   comorbidity, and weight beyond per-kilogram dosing.
+
+---
+
+## D-21 Blank the spectral edge during artifact, because the index already skips it
+
+**Status** in flight, PR 18 · **Decided** ours, 2026-12-27 · **Lives in**
+`src/metrics.js`, `src/ui/monitor.js`
+
+**Question.** The index holds its last value through any 4 s window containing a
+rejected sample (D-15). The spectral edge did not. What should the edge show
+while a blink is in the window?
+
+**Evidence.**
+
+- [measured] After a blink, an awake patient's edge read about 5 Hz instead of
+  25, because the blink transient puts most of the power below 4 Hz. It did so
+  in epochs that were **not** painted white, since the white column marks the
+  rejected epoch and the analysis window is longer than one epoch. Awake, that is
+  about 23% of epochs.
+- [measured] The index was already immune, by holding through artifact. So the
+  two numbers on the same screen disagreed about whether the signal was usable,
+  with no way for a resident to tell which to believe.
+- [published] Nothing was found on how the SedLine itself handles SEF during
+  rejected epochs, so there is no behaviour here to copy.
+
+**Options.** (1) Leave it. Arguably more honest about what a corrupted window
+does to a band-based measure, and leaves the resident reading an edge of 5 Hz on
+an awake patient with no indication why. (2) Blank SEFL, SEFR and the white line
+until the blink has left the window, matching what the index already does.
+(3) Reject the epoch outright, which would also stop the spectrogram and overstate
+how much data a blink costs.
+
+**Decision.** Option 2, with the close-up's new Artifact panel showing the index
+and the edge under a blink beside a clean stretch, so the blanking is the lesson
+rather than a hidden fix.
+
+**What would change it.** Any documentation of what the real monitor does, which
+would be worth matching even if it is uglier.
+
+**Residual risk.** Real monitors do display a corrupted edge, and this model now
+does not, so it teaches the artifact's *extent* rather than its appearance.
+Blinks are also the only artifact simulated: there is no movement or
+electrocautery artifact, which is where a real case loses most of its data.
