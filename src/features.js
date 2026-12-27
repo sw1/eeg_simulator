@@ -23,7 +23,7 @@ export const FEATURES = [
 export const FEATURE_KEYS = FEATURES.map((f) => f.key);
 
 /** one biquad band-pass (RBJ, constant skirt gain), applied forwards */
-function bandpass(x, f0, bw) {
+export function bandpass(x, f0, bw) {
   const w0 = (2 * Math.PI * f0) / FS;
   const q = f0 / bw;
   const alpha = Math.sin(w0) / (2 * q);
@@ -43,7 +43,7 @@ function bandpass(x, f0, bw) {
 }
 
 /** rectified and smoothed, 0.12 s, which follows a spindle but not a cycle */
-function envelope(x) {
+export function envelope(x) {
   const k = 1 - Math.exp(-1 / (0.12 * FS));
   const out = new Float32Array(x.length);
   let e = 0;

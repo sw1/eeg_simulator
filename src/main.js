@@ -5,6 +5,7 @@ import { Monitor, clockText } from './ui/monitor.js';
 import { Decomposition } from './ui/decompose.js';
 import { CasePanel } from './ui/case-panel.js';
 import { FEATURES } from './features.js';
+import { Closeup } from './ui/closeup.js';
 import { Tabs } from './ui/tabs.js';
 import { PAGES, fillPage } from './ui/guide-pages.js';
 import { createShowExample } from './examples.js';
@@ -128,11 +129,15 @@ for (const s of SPEEDS) {
 }
 press($('speeds'), $('speeds').children[0]);
 
-$('pause').addEventListener('click', () => {
-  paused = !paused;
+function setPaused(want) {
+  paused = want;
   $('pause').textContent = paused ? 'Resume' : 'Pause';
   $('hint').textContent = paused
     ? 'Paused. Slider changes show up in the waves once you resume.' : '';
+}
+$('pause').addEventListener('click', () => {
+  setPaused(!paused);
+  if (!paused) closeup.show(false); // it only makes sense on a frozen trace
 });
 $('jump').addEventListener('click', () => {
   // a minute past the end, since the suppression ratio looks back 60 s
@@ -222,6 +227,15 @@ $('label-quiz').addEventListener('change', () => {
   labels.revealed.clear();
 });
 
+// closing the close-up puts the clock back as it was found
+const closeup = new Closeup(sim, labels);
+let pausedBefore = false;
+$('closeup-open').addEventListener('click', () => {
+  if (!closeup.open) pausedBefore = paused;
+  closeup.show(!closeup.open);
+  setPaused(closeup.open || pausedBefore);
+});
+
 function chipUnder(event) {
   const box = $('eeg').getBoundingClientRect();
   return monitor.chipAt(event.clientX - box.left, event.clientY - box.top);
@@ -287,6 +301,7 @@ function frame(now) {
   }
   monitor.draw(cursor);
   waves.draw(cursor);
+  closeup.draw(waves.channel);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
