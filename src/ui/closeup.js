@@ -154,7 +154,7 @@ export class Closeup {
     const when = (t) => `${CHANNELS[channel]}, ${clockText(t)} to ${clockText(t + VIEW_S)}`;
     $('closeup-case-name').textContent = `Your case, ${when(start)}`;
     $('closeup-example-name').textContent = hide ? 'Comparison'
-      : ride ? 'Example: alpha largest on the crests'
+      : ride ? 'Example: largest on the crests (peak-max)'
         : burst ? 'Large slow waves, no suppression'
           : !artifact ? 'Propofol alone, age 50'
             : clean === null ? 'Example: awake, no blinks' : `Clean, same case, ${when(shot.t0 + clean / FS)}`;
@@ -172,7 +172,7 @@ export class Closeup {
     $('closeup-key').textContent = KEYS[this.kind] + (hide ? '' : burst ? BAND_KEY : artifact ? CUTOFF_KEY : '');
     $('closeup-lesson').hidden = hide || this.kind !== 'spindle';
     $('closeup-lesson-burst').hidden = hide || !burst;
-    $('closeup-lesson-ride').hidden = hide || !ride;
+    for (const id of ['closeup-lesson-ride', 'closeup-lesson-depth']) $(id).hidden = hide || !ride;
     $('closeup-lesson-artifact').hidden = hide || !artifact;
     for (const id of ['closeup-trough-pane', 'closeup-spectra-pane']) $(id).hidden = !ride;
     $('closeup-panes').classList.toggle('ride', ride);
@@ -208,7 +208,7 @@ export class Closeup {
       return;
     }
     if (ride) {
-      $('closeup-trough-name').textContent = hide ? 'Comparison 2' : 'Example: alpha largest in the troughs';
+      $('closeup-trough-name').textContent = hide ? 'Comparison 2' : 'Example: largest in the troughs (trough-max)';
       if (hide) $('closeup-example-name').textContent = 'Comparison 1';
       const scale = { raw: top('x'), band: top('alpha'), slow: top('slow') };
       ['closeup-case', 'closeup-example', 'closeup-trough'].forEach((id, k) => {
