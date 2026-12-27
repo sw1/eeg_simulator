@@ -60,7 +60,7 @@ simulator's own burst state, because a trace missing its waves looks flat.
 | --- | --- |
 | `src/params.js` | the parameter interface, with units, limits and defaults |
 | `src/features.js` | pattern detectors for the teaching labels |
-| `src/closeup.js` | which stretch the frozen close-up shows, and its propofol example |
+| `src/closeup.js` | which stretch the frozen close-up shows, and its comparison examples |
 | `src/states.js` | preset states as a parameter source |
 | `src/generator.js` | parameters in, samples out; no DOM, seeded |
 | `src/spectrum.js` | multitaper spectrum, band power, spectral edge |

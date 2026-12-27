@@ -100,6 +100,10 @@
       <div class="head">
         <h2>Close-up of the paused trace</h2>
         <div class="tools">
+          <span class="seg" id="closeup-kinds" role="group" aria-label="Pattern" hidden>
+            <button type="button" data-kind="burst">Bursts</button>
+            <button type="button" data-kind="spindle">Spindles</button>
+          </span>
           <button id="closeup-names" type="button" hidden>Show the names</button>
           <button id="closeup-back" type="button">Back</button>
           <button id="closeup-on" type="button">Forward</button>
@@ -112,11 +116,15 @@
         <div><h3 id="closeup-example-name"></h3>
           <canvas id="closeup-example" role="img" aria-label="Eight seconds of the comparison, raw and filtered to 9 to 15 Hz"></canvas></div>
       </div>
-      <p class="key">Top: the trace as the monitor has it. Bottom: the same eight seconds
-        with only about 9 to 15 Hz kept, and its outline. Both sides share one scale.</p>
-      <p id="closeup-lesson" class="key">Spindles swell, fade and leave quiet gaps.
+      <p id="closeup-key" class="key"></p>
+      <p id="closeup-lesson" class="key" data-kind="spindle">Spindles swell, fade and leave quiet gaps.
         A propofol alpha wobbles too, but it keeps running. How large the spindles are
         here is an assumption of the simulator, not a measured value.</p>
+      <p id="closeup-lesson-burst" class="key" data-kind="burst" hidden>Suppression is the
+        whole signal going quiet, then coming back all at once. Large slow waves can look
+        just as deep, but they pass through zero without staying there. How tall and how
+        long the bursts are here, and the 5 µV cutoff for flat, are settings of the
+        simulator, not patient measurements.</p>
     </section>
 
     <section class="waves" aria-label="Wave decomposition">

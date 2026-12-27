@@ -1,13 +1,16 @@
 /**
  * The frozen close-up's choice of window, checked against when the generator
- * really made its spindles. The code under test never sees that.
+ * really made its spindles and bursts. The code under test never sees that.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FS } from '../src/generator.js';
 import { Simulation } from '../src/simulation.js';
 import { createPharmacodynamics } from '../src/pharmacodynamics.js';
-import { VIEW_N, findSpindles, propofolExample, rhythm, snapshot } from '../src/closeup.js';
+import {
+  VIEW_N, findFlats, findSpindles, propofolExample, rhythm, slowWaveExample, snapshot,
+} from '../src/closeup.js';
+import { StateSource } from '../src/states.js';
 
 /** dexmedetomidine held at steady state, with the true spindle times */
 function dexmedetomidine(seed) {
@@ -73,4 +76,70 @@ test('the outline sits on the swell that made it, at its height', () => {
   assert.equal(rest.length, 0);
   assert.ok(Math.abs(s.at / FS - 10) < 0.05, `centred at ${s.at / FS} s`);
   assert.ok(s.height > 8 && s.height < 11, `${s.height} µV high`);
+});
+
+/** a preset state, with the true start of every burst */
+function preset(key, seed, seconds = 90) {
+  const sim = new Simulation({ source: new StateSource(key), seed });
+  const truth = [];
+  let before = sim.generator.suppressed;
+  for (let i = 0; i < seconds * 10; i++) {
+    sim.advance(0.1);
+    const { suppressed } = sim.generator;
+    if (before && !suppressed) truth.push(sim.t);
+    before = suppressed;
+  }
+  return { sim, truth };
+}
+
+test('the close-up lands on every burst the generator really made', () => {
+  for (const seed of [1, 7, 13]) {
+    const { sim, truth } = preset('burst', seed);
+    const { bursts, t0, x } = snapshot(sim, 0);
+    // a burst this close to either edge may have its flat stretch cut off
+    const real = truth.filter((t) => t > t0 + 1 && t < sim.t - 0.5);
+    const near = (t) => bursts.onsets.some((f) => Math.abs(t0 + f.to / FS - t) < 0.4);
+    assert.ok(real.length >= 4, `seed ${seed}: ${real.length} real`);
+    assert.ok(real.every(near), `seed ${seed}: one was missed`);
+    assert.ok(bursts.onsets.length <= real.length + 2, `seed ${seed}: extra ones`);
+    const longest = Math.max(...bursts.onsets.map((f) => f.to - f.from));
+    const opened = bursts.onsets[bursts.open];
+    assert.equal(opened.to - opened.from, longest);
+    bursts.views.forEach((from, i) => {
+      assert.ok(from >= 0 && from + VIEW_N <= x.length);
+      const { to } = bursts.onsets[i];
+      assert.ok(to >= from && to < from + VIEW_N, 'the onset is in its view');
+    });
+  }
+});
+
+test('awake, surgical and large slow waves have no flat stretch', () => {
+  for (const key of ['awake', 'surgical']) {
+    assert.equal(snapshot(preset(key, 3).sim, 0).bursts, null, key);
+  }
+  const { sim, x } = slowWaveExample();
+  assert.deepEqual(findFlats(x), []);
+  assert.equal(sim.epochs.at(-1).sr, 0);
+  assert.ok(sim.epochs.at(-1).index < 30, 'and still reads deep');
+});
+
+test('a flat stretch needs half a second, and one still going has no burst', () => {
+  const x = new Float32Array(20 * FS).fill(30);
+  x.fill(0, 2 * FS, 2 * FS + FS / 2 - 1); // one sample short
+  x.fill(0, 5 * FS, 8 * FS);
+  x.fill(0, 18 * FS);
+  assert.deepEqual(findFlats(x), [
+    { from: 5 * FS, to: 8 * FS },
+    { from: 18 * FS, to: 20 * FS },
+  ]);
+});
+
+test('a minute with no burst in it still has views to step through', () => {
+  const { sim } = preset('surgical', 1, 5);
+  sim.scalars.suppression = 1;
+  sim.advance(70);
+  const { bursts } = snapshot(sim, 0);
+  assert.equal(bursts.onsets.length, 0);
+  assert.ok(bursts.views.length > 1);
+  assert.equal(bursts.open, bursts.views.length - 1);
 });

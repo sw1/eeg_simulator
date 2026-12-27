@@ -1,13 +1,16 @@
 // what the frozen close-up shows: which stretch of the last minute to magnify,
-// and a propofol stretch to put beside it. no dom.
+// and a ready-made stretch to put beside it. no dom.
 //
 // src/features.js says whether spindles are present in the last 20 s, not where
 // each one is. this finds the swells inside the stretches it marked, with the
 // same filter and envelope, so there is still only one judge of "spindles".
+// flat stretches use the suppression ratio's own cutoff for the same reason.
 import { FS } from './generator.js';
 import { bandpass, envelope } from './features.js';
+import { FLAT_S, FLAT_UV } from './metrics.js';
 import { createPharmacodynamics } from './pharmacodynamics.js';
 import { Simulation } from './simulation.js';
+import { StateSource } from './states.js';
 
 export const VIEW_S = 8;
 export const VIEW_N = VIEW_S * FS;
@@ -15,6 +18,7 @@ const BAND = [12, 6]; // centre and width, Hz; one filter for every drug
 const REACH_S = 20; // how far back a spindle mark was looking
 const APART_S = 1.5; // spindles closer than this count as one
 const TALL = 2.5; // swell over the median envelope, hand-set like the marks
+const LEAD_N = 5 * FS; // trace kept before a burst: more flat than burst
 
 /** the 9 to 15 Hz part of a trace and its outline, in µV */
 export function rhythm(x) {
@@ -51,10 +55,52 @@ export function findSpindles(outline, marked = () => true) {
   return kept.sort((a, b) => a.at - b.at);
 }
 
-/** first sample of the view centred on `at`, kept inside n samples */
-export const viewStart = (at, n) => Math.max(0, Math.min(n - VIEW_N, Math.round(at - VIEW_N / 2)));
+/**
+ * Flat stretches in a trace, oldest first, as { from, to } with `to` the first
+ * sample after it. `to` equal to the trace's length means it has not ended.
+ */
+export function findFlats(x) {
+  const flats = [];
+  let from = 0;
+  for (let i = 0; i <= x.length; i++) {
+    if (i < x.length && Math.abs(x[i]) < FLAT_UV) continue;
+    if (i - from >= FLAT_S * FS) flats.push({ from, to: i });
+    from = i + 1;
+  }
+  return flats;
+}
 
-/** the last minute of one channel, with its spindles and the views to step through */
+/** first sample of the view with `lead` samples before `at`, kept inside n samples */
+export const viewStart = (at, n, lead = VIEW_N / 2) =>
+  Math.max(0, Math.min(n - VIEW_N, Math.round(at - lead)));
+
+/** half-overlapping views of n samples, for when there is nothing to land on */
+function everyView(n) {
+  const views = [];
+  for (let from = n - VIEW_N; from >= 0; from -= VIEW_N / 2) views.unshift(from);
+  return views;
+}
+
+/** views that put each burst's onset in the same place, opening on the longest flat */
+function burstViews(flats, n) {
+  const onsets = flats.filter((f) => f.to < n);
+  if (!onsets.length) {
+    const views = everyView(n);
+    return { flats, onsets, views, open: views.length - 1 };
+  }
+  const length = (f) => f.to - f.from;
+  return {
+    flats,
+    onsets,
+    views: onsets.map((f) => viewStart(f.to, n, LEAD_N)),
+    open: onsets.reduce((b, f, i) => (length(f) > length(onsets[b]) ? i : b), 0),
+  };
+}
+
+/**
+ * The last minute of one channel, with its spindles and the views to step
+ * through. `bursts` is the same for flat stretches, or null if there are none.
+ */
 export function snapshot(sim, ch) {
   const n = Math.min(60 * FS, sim.n);
   const x = sim.recent(ch, n);
@@ -71,12 +117,13 @@ export function snapshot(sim, ch) {
     views = spindles.map((s) => viewStart(s.at, n));
     open = spindles.reduce((b, s, i) => (s.height > spindles[b].height ? i : b), 0);
   } else {
-    // nothing marked: half-overlapping views, opening on the newest
-    views = [];
-    for (let from = n - VIEW_N; from >= 0; from -= VIEW_N / 2) views.unshift(from);
+    // nothing marked, so open on the newest
+    views = everyView(n);
     open = views.length - 1;
   }
-  return { x, wave, outline, t0, spindles, views, open };
+  const flats = findFlats(x);
+  const bursts = flats.length ? burstViews(flats, n) : null;
+  return { x, wave, outline, t0, spindles, views, open, bursts };
 }
 
 /**
@@ -98,4 +145,19 @@ export function propofolExample({ seed = 1 } = {}) {
   sim.advance(24);
   const x = sim.recent(0, 24 * FS);
   return { x, ...rhythm(x), from: viewStart(12 * FS, x.length), sim };
+}
+
+/**
+ * Surgical depth with the slow and delta of the induction peak: as tall as the
+ * simulator's bursts and an index in the twenties, with no suppression at all.
+ * a different seed from the propofol example, or the two look like one trace.
+ */
+export function slowWaveExample({ seed = 2 } = {}) {
+  const params = structuredClone(new StateSource('surgical').settled());
+  params.bands.slow.amp = 22;
+  params.bands.delta.amp = 14;
+  const sim = new Simulation({ source: { at: () => params }, seed });
+  sim.advance(24);
+  const x = sim.recent(0, 24 * FS);
+  return { x, from: viewStart(12 * FS, x.length), sim };
 }
