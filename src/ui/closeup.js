@@ -1,13 +1,14 @@
 // the frozen close-up: eight seconds of the paused trace, magnified, beside a
 // ready-made stretch at the same scale. spindles sit beside a propofol alpha,
-// bursts beside slow waves that never go flat, and alpha on slow waves gets both
-// of its patterns and their spectra.
+// bursts beside slow waves that never go flat, artifacts beside a clean stretch
+// of the same case, and alpha on slow waves gets both of its patterns and their
+// spectra.
 import { FS, CHANNELS } from '../generator.js';
 import {
-  VIEW_N, VIEW_S, snapshot, propofolExample, rideExamples, slowWaveExample,
+  VIEW_N, VIEW_S, cleanExample, snapshot, propofolExample, rideExamples, slowWaveExample,
 } from '../closeup.js';
 import { FEATURES } from '../features.js';
-import { FLAT_UV } from '../metrics.js';
+import { ARTIFACT_UV, EPOCH_S, FLAT_UV } from '../metrics.js';
 import { toDb } from '../spectrum.js';
 import { fit, FONT } from './canvas.js';
 import { clockText } from './monitor.js';
@@ -15,6 +16,8 @@ import { clockText } from './monitor.js';
 const INK = '#16242b';
 const SOFT = '#52646c';
 const BAND_FILL = '#bfe3da';
+const CELL = '#dfe9e7';
+const HELD = '#6b7a81';
 const GUTTER = 46; // room for the scale bars, clear of the trace
 const NEAR_UV = 20; // half-height of the lane magnified around zero
 const KEYS = {
@@ -25,7 +28,11 @@ const KEYS = {
   ride: `Top: the trace as the monitor has it. Bottom: only about 8 to 13 Hz kept, over the
     slow wave as a dark line, drawn to fit rather than to the scale bar. Shaded where the slow
     wave is above zero. All three traces share one scale.`,
+  artifact: `Top: the trace as the monitor has it. Bottom: the index and this side's spectral
+    edge in Hz, as the monitor showed them every ${EPOCH_S} seconds. Both sides share one scale.`,
 };
+const CUTOFF_KEY = ` White cells are rejected, as in the spectrogram. Gray numbers are held from
+  before. The dashed lines are the ±${ARTIFACT_UV} µV cutoff.`;
 const PATTERNS = {
   crest: 'Alpha is largest on the crests of the slow wave (peak-max)',
   trough: 'Alpha is largest in the troughs of the slow wave (trough-max)',
@@ -68,7 +75,7 @@ export class Closeup {
     $('closeup-open').setAttribute('aria-pressed', String(open));
   }
 
-  /** which pattern is on show: 'burst', 'spindle' or 'ride' */
+  /** which pattern is on show: 'burst', 'spindle', 'ride' or 'artifact' */
   #choose(kind) {
     this.kind = kind;
     this.i = this.#steps().open;
@@ -76,7 +83,8 @@ export class Closeup {
 
   /** the views Back and Forward walk through, and the one to open on */
   #steps() {
-    return { burst: this.shot.bursts, ride: this.shot.ride }[this.kind] ?? this.shot;
+    const { bursts, ride, artifacts } = this.shot;
+    return { burst: bursts, ride, artifact: artifacts }[this.kind] ?? this.shot;
   }
 
   #step(by) {
@@ -99,6 +107,11 @@ export class Closeup {
         ?? 'No clear pattern: the size of the alpha does not follow the slow wave';
       return `${found}, over the last minute. ${stretch}.${off}`;
     }
+    if (this.kind === 'artifact') {
+      const { found } = shot.artifacts;
+      const { peak, ch } = found[i];
+      return `Artifact ${i + 1} of ${found.length} in the last minute, reaching ${Math.round(peak)} µV on ${CHANNELS[ch]}`;
+    }
     const { onsets } = shot.bursts;
     // a trace missing its waves looks flat, and samples alone cannot tell why
     const muted = sim.muted.size ? ' Waves are switched off by hand, so flat may not mean suppressed.' : '';
@@ -114,16 +127,21 @@ export class Closeup {
     // Skip 1 min and Jump work while paused, so the minute can change
     if (!this.shot || this.n !== sim.n || this.channel !== channel) {
       this.shot = snapshot(sim, channel);
-      this.#choose(this.shot.bursts ? 'burst' : this.shot.ride.pattern ? 'ride' : 'spindle');
+      const { bursts, ride, spindles, artifacts } = this.shot;
+      this.#choose(bursts ? 'burst' : ride.pattern ? 'ride'
+        : artifacts && !spindles.length ? 'artifact' : 'spindle');
       this.n = sim.n;
       this.channel = channel;
       this.drawn = '';
     }
     const burst = this.kind === 'burst';
     const ride = this.kind === 'ride';
+    const artifact = this.kind === 'artifact';
+    const clean = artifact ? this.shot.artifacts.clean[this.i] : null;
     if (ride) this.pair ??= rideExamples();
     const example = ride ? this.pair.crest : burst ? (this.slowWaves ??= slowWaveExample())
-      : (this.propofol ??= propofolExample());
+      : !artifact ? (this.propofol ??= propofolExample())
+        : clean === null ? (this.clean ??= cleanExample()) : { ...this.shot, from: clean };
     const hide = this.labels.quiz && !this.labels.revealed.has('closeup');
     const key = [this.kind, this.i, hide, this.sim.muted.size, $('closeup-case').clientWidth, window.devicePixelRatio].join('|');
     if (key === this.drawn) return;
@@ -133,10 +151,13 @@ export class Closeup {
     const { views } = this.#steps();
     const from = views[i];
     const start = shot.t0 + from / FS;
-    $('closeup-case-name').textContent = `Your case, ${CHANNELS[channel]}, ${clockText(start)} to ${clockText(start + VIEW_S)}`;
+    const when = (t) => `${CHANNELS[channel]}, ${clockText(t)} to ${clockText(t + VIEW_S)}`;
+    $('closeup-case-name').textContent = `Your case, ${when(start)}`;
     $('closeup-example-name').textContent = hide ? 'Comparison'
       : ride ? 'Example: largest on the crests (peak-max)'
-        : burst ? 'Large slow waves, no suppression' : 'Propofol alone, age 50';
+        : burst ? 'Large slow waves, no suppression'
+          : !artifact ? 'Propofol alone, age 50'
+            : clean === null ? 'Example: awake, no blinks' : `Clean, same case, ${when(shot.t0 + clean / FS)}`;
     $('closeup-where').textContent = hide ? `Stretch ${i + 1} of ${views.length}` : this.#caption();
     $('closeup-back').disabled = i === 0;
     $('closeup-on').disabled = i === views.length - 1;
@@ -145,16 +166,19 @@ export class Closeup {
     $('closeup-kinds').hidden = hide;
     for (const b of this.kindButtons) {
       b.setAttribute('aria-pressed', String(b.dataset.kind === this.kind));
-      b.disabled = b.dataset.kind === 'burst' && !shot.bursts;
+      b.disabled = (b.dataset.kind === 'burst' && !shot.bursts)
+        || (b.dataset.kind === 'artifact' && !shot.artifacts);
     }
-    $('closeup-key').textContent = KEYS[this.kind] + (burst && !hide ? BAND_KEY : '');
-    $('closeup-lesson').hidden = hide || burst || ride;
+    $('closeup-key').textContent = KEYS[this.kind] + (hide ? '' : burst ? BAND_KEY : artifact ? CUTOFF_KEY : '');
+    $('closeup-lesson').hidden = hide || this.kind !== 'spindle';
     $('closeup-lesson-burst').hidden = hide || !burst;
     for (const id of ['closeup-lesson-ride', 'closeup-lesson-depth']) $(id).hidden = hide || !ride;
+    $('closeup-lesson-artifact').hidden = hide || !artifact;
     for (const id of ['closeup-trough-pane', 'closeup-spectra-pane']) $(id).hidden = !ride;
     $('closeup-panes').classList.toggle('ride', ride);
     const lane = ride ? 'the alpha over the slow wave'
-      : burst ? 'magnified around zero' : 'filtered to 9 to 15 Hz';
+      : burst ? 'magnified around zero'
+        : artifact ? 'with the index and spectral edge under it' : 'filtered to 9 to 15 Hz';
     $('closeup-case').setAttribute('aria-label', `Eight seconds of your case, raw and ${lane}`);
     $('closeup-example').setAttribute('aria-label', `Eight seconds of the comparison, raw and ${lane}`);
 
@@ -176,6 +200,13 @@ export class Closeup {
       this.#pane($('closeup-example'), example, example.from, scale, color, [], !hide);
       return;
     }
+    if (artifact) {
+      const scale = { raw: top('x') };
+      const edge = channel % 2 ? 'sefr' : 'sefl';
+      this.#pane($('closeup-case'), shot, from, scale, SOFT, hide ? [] : shot.artifacts.found, !hide, edge);
+      this.#pane($('closeup-example'), example, example.from, scale, SOFT, [], !hide, edge);
+      return;
+    }
     if (ride) {
       $('closeup-trough-name').textContent = hide ? 'Comparison 2' : 'Example: largest in the troughs (trough-max)';
       if (hide) $('closeup-example-name').textContent = 'Comparison 1';
@@ -194,8 +225,11 @@ export class Closeup {
       hide ? SOFT : colorOf('alpha'), []);
   }
 
-  /** marks: stretches to shade. band: shade the range that counts as flat */
-  #pane(canvas, s, from, scale, color, marks, band = false) {
+  /**
+   * marks: stretches to shade. cutoff: show the range that counts as flat, or
+   * what counts as artifact. edge: which side's spectral edge to list
+   */
+  #pane(canvas, s, from, scale, color, marks, cutoff = false, edge = null) {
     const { g, w, h } = fit(canvas);
     const split = Math.round(h * 0.56);
     const foot = h - 18;
@@ -205,7 +239,7 @@ export class Closeup {
     for (const { from: a, to: b } of marks) {
       const left = Math.max(GUTTER, x(a - from));
       const right = Math.min(w, x(b - from));
-      if (right > left) g.fillRect(left, 0, right - left, foot);
+      if (right > left) g.fillRect(left, 0, right - left, edge ? split : foot);
     }
     g.globalAlpha = 1;
     g.fillStyle = '#e3eae9';
@@ -226,7 +260,7 @@ export class Closeup {
     const bandRoom = (foot - split) / 2 - 4;
     if (this.kind === 'burst') {
       const half = (FLAT_UV * bandRoom) / scale.band;
-      g.fillStyle = band ? BAND_FILL : 'transparent';
+      g.fillStyle = cutoff ? BAND_FILL : 'transparent';
       g.fillRect(GUTTER, mid - half, w - GUTTER, 2 * half);
       g.save();
       g.beginPath();
@@ -234,6 +268,21 @@ export class Closeup {
       g.clip();
       line(s.x, mid, bandRoom, scale.band, INK, 1.2);
       g.restore();
+    } else if (edge) {
+      const y = (ARTIFACT_UV * rawRoom) / scale.raw;
+      if (cutoff && y <= rawRoom) {
+        g.strokeStyle = SOFT;
+        g.lineWidth = 1;
+        g.setLineDash([5, 4]);
+        g.beginPath();
+        for (const at of [split / 2 - y, split / 2 + y]) {
+          g.moveTo(GUTTER, at);
+          g.lineTo(w, at);
+        }
+        g.stroke();
+        g.setLineDash([]);
+      }
+      this.#readings(g, s, from, edge, { x, w, top: split + 1, foot, cutoff });
     } else if (this.kind === 'ride') {
       line(s.alpha, mid, bandRoom, scale.band, color, 1.2);
       line(s.slow, mid, bandRoom, scale.slow, INK, 1.8);
@@ -251,11 +300,43 @@ export class Closeup {
       g.fillRect(0, bottom - px, 2, px);
       g.fillText(`${uv} µV`, 6, bottom - 1);
     };
-    bar(20, split - 5, rawRoom, scale.raw);
-    bar(10, foot - 4, bandRoom, scale.band);
+    bar(edge ? 100 : 20, split - 5, rawRoom, scale.raw);
+    if (!edge) bar(10, foot - 4, bandRoom, scale.band);
     g.fillStyle = SOFT;
     g.textAlign = 'center';
     for (let k = 1; k < VIEW_S; k++) g.fillText(`${k} s`, x(k * FS), h - 4);
+  }
+
+  /** the index and spectral edge of each epoch in view, under its own 1.2 s */
+  #readings(g, s, from, edge, { x, w, top, foot, cutoff }) {
+    const rows = [top + (foot - top) * 0.36, top + (foot - top) * 0.76];
+    g.font = `12px ${FONT}`;
+    g.fillStyle = SOFT;
+    g.textAlign = 'left';
+    ['Index', 'Edge'].forEach((name, k) => g.fillText(name, 0, rows[k] + 4));
+    for (const e of s.epochs) {
+      const end = Math.round((e.t - s.t0) * FS) - from;
+      const a = x(end - EPOCH_S * FS);
+      const b = x(end);
+      if (b <= GUTTER || a >= w) continue;
+      const left = Math.max(GUTTER, a);
+      const right = Math.min(w, b);
+      g.fillStyle = cutoff && e.artifact ? '#fff' : CELL;
+      g.fillRect(left + 1, top + 5, right - left - 2, foot - top - 9);
+      if (cutoff && e.artifact) {
+        g.strokeStyle = SOFT;
+        g.lineWidth = 1;
+        g.strokeRect(left + 1.5, top + 5.5, right - left - 3, foot - top - 10);
+      }
+      if (a < GUTTER - 1 || b > w + 1) continue; // cut by the view: no room to read it
+      g.textAlign = 'center';
+      const put = (v, digits, y, ink) => {
+        g.fillStyle = ink;
+        g.fillText(Number.isFinite(v) ? v.toFixed(digits) : '--', (a + b) / 2, y + 4);
+      };
+      put(e.index, 0, rows[0], cutoff && (e.dirty || e.flat) ? HELD : INK);
+      put(e[edge], 1, rows[1], INK);
+    }
   }
 
   /** both examples' spectra on one set of axes: the thick curve is the crest one */

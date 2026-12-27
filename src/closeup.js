@@ -4,10 +4,10 @@
 // src/features.js says whether spindles are present in the last 20 s, not where
 // each one is. this finds the swells inside the stretches it marked, with the
 // same filter and envelope, so there is still only one judge of "spindles".
-// flat stretches use the suppression ratio's own cutoff for the same reason.
+// flat stretches and artifacts use the monitor's own cutoffs for the same reason.
 import { FS, CHANNELS } from './generator.js';
 import { bandpass, envelope } from './features.js';
-import { FLAT_S, FLAT_UV } from './metrics.js';
+import { ARTIFACT_UV, EPOCH_S, FLAT_S, FLAT_UV, WINDOW_S } from './metrics.js';
 import { createPharmacodynamics } from './pharmacodynamics.js';
 import { Simulation } from './simulation.js';
 import { psd } from './spectrum.js';
@@ -24,6 +24,7 @@ const ALPHA_BAND = [10.5, 5]; // wide enough for an old patient's 8 Hz alpha
 export const CLEAR = 0.25; // correlation worth naming, hand-set: see the tests
 export const RIDE = 0.8; // how strongly the switch and the examples couple alpha
 const LEAD_N = 5 * FS; // trace kept before a burst: more flat than burst
+const JOIN_S = 0.25; // muscle on a blink crosses the cutoff more than once
 
 // forwards then backwards, so a swell sits under the waves that made it
 const twice = (f, v) => f(f(v).reverse()).reverse();
@@ -74,6 +75,29 @@ export function findFlats(x) {
     from = i + 1;
   }
   return flats;
+}
+
+/**
+ * Where any channel goes past the artifact cutoff, oldest first, as
+ * { from, to, peak, ch }: the monitor rejects all four channels together, so
+ * one is enough. `peak` is the largest size reached, in µV, and `ch` where.
+ */
+export function findArtifacts(channels) {
+  const found = [];
+  for (let i = 0; i < channels[0].length; i++) {
+    let ch = 0;
+    for (let k = 1; k < channels.length; k++) {
+      if (Math.abs(channels[k][i]) > Math.abs(channels[ch][i])) ch = k;
+    }
+    const size = Math.abs(channels[ch][i]);
+    if (size <= ARTIFACT_UV) continue;
+    const last = found.at(-1);
+    if (last && i - last.to < JOIN_S * FS) {
+      last.to = i + 1;
+      if (size > last.peak) Object.assign(last, { peak: size, ch });
+    } else found.push({ from: i, to: i + 1, peak: size, ch });
+  }
+  return found;
 }
 
 /**
@@ -131,9 +155,44 @@ function burstViews(flats, n) {
 }
 
 /**
+ * Views centred on each artifact, opening on the largest, and for each the
+ * nearest clean view, or null. Clean covers every reading drawn under it: each
+ * one looks back a whole analysis window, and the last may end past the view.
+ */
+function artifactViews(found, n) {
+  const before = WINDOW_S * FS;
+  const after = VIEW_N + Math.round(EPOCH_S * FS);
+  const clean = [];
+  const edges = [0, ...found.flatMap((a) => [a.from, a.to]), n];
+  for (let k = 0; k < edges.length; k += 2) {
+    const first = edges[k] + before;
+    const last = edges[k + 1] - after;
+    if (last >= first) clean.push([first, last]);
+  }
+  const views = found.map((a) => viewStart((a.from + a.to) / 2, n));
+  // the nearest one that shares none of the artifact's view, if there is one
+  const nearest = (view) => {
+    const starts = clean.flatMap(([a, b]) => [view - VIEW_N, view, view + VIEW_N]
+      .map((at) => Math.max(a, Math.min(b, at))));
+    const cost = (at) => {
+      const gap = Math.abs(at - view);
+      return gap < VIEW_N ? n + VIEW_N - gap : gap;
+    };
+    return starts.length ? starts.reduce((best, at) => (cost(at) < cost(best) ? at : best)) : null;
+  };
+  return {
+    found,
+    views,
+    clean: views.map(nearest),
+    open: found.reduce((b, a, i) => (a.peak > found[b].peak ? i : b), 0),
+  };
+}
+
+/**
  * The last minute of one channel, with its spindles and the views to step
  * through. `bursts` is the same for flat stretches, or null if there are none,
- * and `ride` for how alpha follows the slow wave.
+ * `artifacts` likewise for samples past the cutoff, and `ride` for how alpha
+ * follows the slow wave.
  */
 export function snapshot(sim, ch) {
   const n = Math.min(60 * FS, sim.n);
@@ -159,7 +218,10 @@ export function snapshot(sim, ch) {
   const bursts = flats.length ? burstViews(flats, n) : null;
   const steps = everyView(n);
   const ride = { ...findRide(x), views: steps, open: steps.length - 1 };
-  return { x, wave, outline, t0, spindles, views, open, bursts, ride };
+  const found = findArtifacts(CHANNELS.map((_, k) => sim.recent(k, n)));
+  const artifacts = found.length ? artifactViews(found, n) : null;
+  const { epochs } = sim;
+  return { x, wave, outline, t0, epochs, spindles, views, open, bursts, ride, artifacts };
 }
 
 const propofolAt11Min = () => createPharmacodynamics({
@@ -198,6 +260,15 @@ export function slowWaveExample({ seed = 2 } = {}) {
   sim.advance(24);
   const x = sim.recent(0, 24 * FS);
   return { x, from: viewStart(12 * FS, x.length), sim };
+}
+
+/** the awake preset with its blinks left out, for a case with no clean stretch */
+export function cleanExample({ seed = 3 } = {}) {
+  const params = { ...new StateSource('awake').settled(), blink: 0 };
+  const sim = new Simulation({ source: { at: () => params }, seed });
+  sim.advance(24);
+  const x = sim.recent(0, 24 * FS);
+  return { x, t0: 0, epochs: sim.epochs, from: viewStart(12 * FS, x.length), sim };
 }
 
 /**

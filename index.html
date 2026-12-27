@@ -62,9 +62,9 @@
       </span>
     </div>
     <p class="note">A white column in the spectrogram is a rejected epoch: a sample
-      past 140 µV, almost always a blink or muscle. The index holds its last value
-      there, the spectral edge line breaks, ARTF% counts it, and pattern markers
-      stay off for that epoch.</p>
+      past 140 µV, almost always a blink. The cutoff is set by hand, not Masimo's.
+      ARTF% counts the epoch and pattern markers stay off for it. The index holds and
+      the spectral edge shows -- until the blink has left the last 4 seconds.</p>
     <div id="settings" class="settings" hidden>
       <label>Upper limit <select id="db-hi"></select></label>
       <label>Lower limit <select id="db-lo"></select></label>
@@ -104,6 +104,7 @@
             <button type="button" data-kind="burst">Bursts</button>
             <button type="button" data-kind="spindle">Spindles</button>
             <button type="button" data-kind="ride">Alpha on slow waves</button>
+            <button type="button" data-kind="artifact">Artifact</button>
           </span>
           <button id="closeup-names" type="button" hidden>Show the names</button>
           <button id="closeup-back" type="button">Back</button>
@@ -141,6 +142,14 @@
         the authors read as a possible relative overdose: too deep for that patient. Here the
         pattern is set by hand and does not follow the depth of your case, and the examples
         were picked to show it plainly.</p>
+      <p id="closeup-lesson-artifact" class="key" data-kind="artifact" hidden>A blink is the eye,
+        not the brain. It is large and slow, so a spectrum counts it as slow power: left in,
+        it pulls the spectral edge of an awake patient here from about 25 Hz to about 5, which
+        looks like deep anesthesia. So the simulator skips any 4 seconds with a blink in it.
+        The index you see meanwhile is an old one, and the edge shows --. Look at the trace
+        before you believe a number. The 140 µV cutoff is set by hand, not Masimo's, and it
+        only knows size: a very large slow wave would be rejected too, and a small blink
+        would not.</p>
     </section>
 
     <section class="waves" aria-label="Wave decomposition">

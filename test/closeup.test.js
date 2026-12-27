@@ -8,9 +8,10 @@ import { FS } from '../src/generator.js';
 import { Simulation } from '../src/simulation.js';
 import { createPharmacodynamics } from '../src/pharmacodynamics.js';
 import {
-  RIDE, VIEW_N, findFlats, findSpindles, propofolExample, rhythm, rideExamples,
+  RIDE, VIEW_N, cleanExample, findArtifacts, findFlats, findSpindles, propofolExample, rhythm, rideExamples,
   slowWaveExample, snapshot,
 } from '../src/closeup.js';
+import { ARTIFACT_UV } from '../src/metrics.js';
 import { bandPower } from '../src/spectrum.js';
 import { StateSource } from '../src/states.js';
 
@@ -176,4 +177,57 @@ test('the two examples share a slow wave and a spectrum, and differ in timing', 
     const gap = 10 * Math.log10(bandPower(crest.spec, hz, hz + 1) / bandPower(trough.spec, hz, hz + 1));
     assert.ok(Math.abs(gap) < 1.5, `${hz} Hz: ${gap.toFixed(2)} dB, df ${df}`);
   }
+});
+
+test('the close-up lands on every blink, from any channel, beside a clean stretch', () => {
+  let paired = 0;
+  for (const seed of [1, 2, 3, 4]) {
+    const { sim } = preset('awake', seed);
+    const blinks = sim.recentComponent('blink', 0, 60 * FS);
+    // the start of each deflection the generator made, whole ones only
+    const real = [...blinks.keys()].filter((i) => i > 0 && blinks[i] > 0 && !blinks[i - 1]
+      && i + 0.35 * FS < blinks.length);
+    assert.ok(real.length > 0, `seed ${seed}`);
+    // L2 sees less than half of a blink but is rejected along with L1
+    for (const ch of [0, 2]) {
+      const { artifacts, epochs, t0, x } = snapshot(sim, ch);
+      const { found, views, clean, open } = artifacts;
+      for (const i of real) {
+        assert.ok(found.some((a) => a.from >= i && a.to <= i + 0.36 * FS), `seed ${seed}: missed one`);
+      }
+      assert.ok(found.length <= real.length + 2, 'only a blink cut by either end is extra');
+      assert.equal(found[open].peak, Math.max(...found.map((a) => a.peak)));
+      views.forEach((from, k) => {
+        assert.ok(from >= 0 && from + VIEW_N <= x.length);
+        assert.ok(found[k].from >= from && found[k].to <= from + VIEW_N);
+        if (clean[k] === null) return;
+        paired += Math.abs(clean[k] - from) >= VIEW_N;
+        const from0 = t0 + clean[k] / FS;
+        const shown = epochs.filter((e) => e.t > from0 && e.t < from0 + VIEW_N / FS + 1.2);
+        assert.ok(shown.length >= 6);
+        assert.ok(shown.every((e) => !e.dirty && e.sefl > 15), 'and so are its readings');
+      });
+    }
+  }
+  assert.ok(paired > 0, 'some clean stretch shares nothing with the artifact view');
+});
+
+test('anesthesia has no artifact, and the ready-made clean stretch is clean', () => {
+  for (const key of ['surgical', 'burst']) {
+    assert.equal(snapshot(preset(key, 3).sim, 0).artifacts, null, key);
+  }
+  const { sim } = cleanExample();
+  assert.ok(sim.epochs.every((e) => !e.dirty && Number.isFinite(e.sefl)));
+});
+
+test('one crossing in several pieces is one artifact, and the cutoff itself is not', () => {
+  const x = new Float32Array(10 * FS);
+  x.fill(ARTIFACT_UV, FS, 2 * FS);
+  x[3 * FS] = 150;
+  x[3 * FS + 20] = -200;
+  x[6 * FS] = 160;
+  assert.deepEqual(findArtifacts([new Float32Array(10 * FS), x]), [
+    { from: 3 * FS, to: 3 * FS + 21, peak: 200, ch: 1 },
+    { from: 6 * FS, to: 6 * FS + 1, peak: 160, ch: 1 },
+  ]);
 });

@@ -50,7 +50,7 @@ export const GUIDE = [
             ['SR', 'Share of the last 60 s spent flat, where flat is under 5 µV for at least 0.5 s', 'Suppression ratio, the share of time the frontal cortex is electrically suppressed, 0 to 100%'],
             ['EMG', 'Root power from 50 to 110 Hz, where this signal has muscle and almost no simulated EEG', 'Detected muscle activity, 0 to 100%'],
             ['ARTF', 'Share of recent epochs with a sample over 140 µV', 'How much non-cerebral and environmental noise is detected, 0 to 100%'],
-            ['SEFL, SEFR', '95% spectral edge of the left and right spectra, over 0.5 to 30 Hz', '95% spectral edge, drawn as a white line on each side of the DSA'],
+            ['SEFL, SEFR', '95% spectral edge of the left and right spectra, over 0.5 to 30 Hz. Blank while the last 4 s hold a sample over 140 µV', '95% spectral edge, drawn as a white line on each side of the DSA'],
           ],
         },
       },

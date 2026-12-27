@@ -39,6 +39,15 @@ test('surgical depth has an alpha peak with a dip on each side', () => {
   assert.ok(at(0.75) > at(10), 'slow power dominates');
 });
 
+test('a blink blanks the spectral edge instead of making awake look deep', () => {
+  const { late } = settle('awake');
+  assert.ok(late.some((e) => e.dirty && !e.artifact), 'also after its own epoch');
+  for (const e of late) {
+    if (e.dirty) assert.ok(Number.isNaN(e.sefl) && Number.isNaN(e.sefr));
+    else assert.ok(e.sefl > 15 && e.sefr > 15, `${e.sefl}, ${e.sefr}`);
+  }
+});
+
 test('blinks are flagged as artifact when awake, not under anesthesia', () => {
   assert.ok(settle('awake').late.some((e) => e.artifact));
   assert.ok(!settle('surgical').late.some((e) => e.artifact));

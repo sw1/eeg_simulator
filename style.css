@@ -213,6 +213,7 @@ button[aria-pressed=true] { background: var(--accent); border-color: var(--accen
   .row { grid-template-columns: 96px minmax(0, 1fr); padding-block: 6px; gap: 4px 8px; }
   .row .sliders, .row p { grid-column: 1 / -1; }
   .closeup .panes { grid-template-columns: minmax(0, 1fr); }
+  #closeup-kinds { flex-wrap: wrap; row-gap: 4px; }
   .sliders label { min-height: 40px; }
   .params { grid-template-columns: minmax(0, 1fr) 128px; }
   .device .big b { font-size: 48px; }

@@ -60,7 +60,7 @@ export const INSTRUCTIONS = [
       ['EMG', 'Muscle activity as a percentage, measured from 50 to 110 Hz.'],
       ['SR', 'Suppression ratio: the percentage of the last minute that was flat. Its trend is drawn upside down, with 0 at the top.'],
       ['ARTF', 'The percentage of the last minute rejected as artifact.'],
-      ['SEFL, SEFR', 'Spectral edge, left and right: 95% of the power between 0.5 and 30 Hz lies below this frequency. It shows -- while the trace is flat.'],
+      ['SEFL, SEFR', 'Spectral edge, left and right: 95% of the power between 0.5 and 30 Hz lies below this frequency. It shows -- while the trace is flat, and until an artifact has left the last 4 seconds.'],
       ['Spectrogram', 'Left side on top, right side mirrored below, newest on the right. Color is power, on the scale at the right edge. The white line is the spectral edge.'],
       ['ASYM', 'The strip between the two halves. Bars point up when the left side has more power and down when the right has.'],
       ['White columns', 'Epochs of 1.2 seconds rejected as artifact.'],
@@ -97,22 +97,24 @@ export const INSTRUCTIONS = [
         the channel chosen in the wave panel open above the wave rows, next to a
         ready-made example drawn at the same scale: steady propofol alpha beside
         spindles, large slow waves beside burst suppression, and alpha on the crests beside
-        alpha in the troughs.</p>
+        alpha in the troughs. An artifact is shown next to the nearest clean stretch of your
+        own case instead, or a ready-made one if the last minute has none.</p>
       ${table(['Part', 'What it does'], [
     ['Top trace', 'The signal as the monitor has it, enlarged.'],
-    ['Bottom trace', 'For spindles, the same eight seconds with only about 9 to 15 Hz kept, and an outline of how its size rises and falls. For bursts, the same eight seconds magnified around zero, with the ±5 µV that counts as flat shaded. For alpha on slow waves, only about 8 to 13 Hz, with the slow wave as a dark line over it.'],
-    ['Shading', 'Where a spindle or a flat stretch was found, or where the slow wave is above zero. Like the markers, this is measured from the signal, so it can miss one or be wrong.'],
-    ['Back, Forward', 'Step through the spindles, or the starts of bursts, found in the last minute, which is as far back as the app keeps the trace. It opens on the largest spindle, or on the burst after the longest flat stretch. With neither, and for alpha on slow waves, they step four seconds at a time.'],
-    ['Bursts, Spindles, Alpha on slow waves', 'Switches between the patterns. Bursts is gray when the last minute holds no flat stretch. It opens on bursts if there are any, then on alpha if it follows the slow wave, then on spindles.'],
+    ['Bottom trace', 'For spindles, the same eight seconds with only about 9 to 15 Hz kept, and an outline of how its size rises and falls. For bursts, the same eight seconds magnified around zero, with the ±5 µV that counts as flat shaded. For alpha on slow waves, only about 8 to 13 Hz, with the slow wave as a dark line over it. For artifacts, the index and spectral edge the monitor showed every 1.2 seconds: rejected cells are white, and a gray index is an old one being held.'],
+    ['Shading', 'Where a spindle, a flat stretch or an artifact was found, or where the slow wave is above zero. Like the markers, this is measured from the signal, so it can miss one or be wrong.'],
+    ['Back, Forward', 'Step through the spindles, the starts of bursts, or the artifacts found in the last minute, which is as far back as the app keeps the trace. It opens on the largest spindle or artifact, or on the burst after the longest flat stretch. With no spindles or bursts to land on, and for alpha on slow waves, they step four seconds at a time.'],
+    ['Bursts, Spindles, Alpha on slow waves, Artifact', 'Switches between the patterns. Bursts is gray when the last minute holds no flat stretch, and Artifact when no channel went past 140 µV. It opens on bursts if there are any, then on alpha if it follows the slow wave, then on spindles, then on artifacts.'],
     ['Spectra', 'For alpha on slow waves, the two examples on one set of axes. They match, because the spectrum does not record when in the slow wave the alpha came.'],
-    ['Show the names', 'Appears when <b>Quiz</b> is checked, which hides the names, the shading of spindles and flat stretches, and the pattern switch until you press it.'],
+    ['Show the names', 'Appears when <b>Quiz</b> is checked, which hides the names, the shading of spindles, flat stretches and artifacts, and the pattern switch until you press it.'],
   ])}
       <p>Press <b>Close-up</b> again to close it and carry on. <b>Resume</b> closes it
         too. To see spindles, press <b>Load the dexmedetomidine case</b> in the Teaching
         guide first. To see bursts, choose <b>Burst suppression</b> under <b>Preset
         states</b> and wait a minute. To see alpha follow the slow wave in your own case,
         choose <b>Surgical depth</b>, set <b>Alpha largest on</b> to <b>Crests</b> or
-        <b>Troughs</b>, and press <b>Skip 1 min</b>.</p>`,
+        <b>Troughs</b>, and press <b>Skip 1 min</b>. To see an artifact, choose
+        <b>Awake</b> and wait for a blink.</p>`,
   },
   {
     title: 'Power spectrum, and comparing two',
@@ -216,7 +218,8 @@ export const INSTRUCTIONS = [
       <p>Those epochs were rejected as artifact because the signal went above 140 µV.
         Blinks do this when awake. Very large slow or delta sliders can do it too.</p>
       <h3>The index is not moving</h3>
-      <p>It holds its last frequency reading while the signal is flat or full of artifact.</p>
+      <p>It holds its last frequency reading while the signal is flat, and until an artifact has
+        left the last 4 seconds.</p>
       <h3>The index changed when I took waves out</h3>
       <p>The index and spectral edge are measured from whatever is left in the signal.
         Press <b>All waves on</b>.</p>
