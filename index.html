@@ -105,6 +105,7 @@
             <button type="button" data-kind="spindle">Spindles</button>
             <button type="button" data-kind="ride">Alpha on slow waves</button>
             <button type="button" data-kind="artifact">Artifact</button>
+            <button type="button" data-kind="waves">Waves</button>
           </span>
           <button id="closeup-names" type="button" hidden>Show the names</button>
           <button id="closeup-back" type="button">Back</button>
@@ -121,6 +122,14 @@
           <canvas id="closeup-trough" role="img" aria-label="Eight seconds of the second comparison, raw and the alpha over the slow wave"></canvas></div>
         <div id="closeup-spectra-pane" hidden><h3>Spectra of the two examples, one minute</h3>
           <canvas id="closeup-spectra" role="img" aria-label="Power spectra of the two examples, lying almost on top of each other"></canvas></div>
+      </div>
+      <div class="waves" id="closeup-waves" hidden>
+        <div><h3 id="closeup-waves-name"></h3>
+          <canvas id="closeup-waves-sum" role="img" aria-label="Eight seconds as recorded, and the sum of the waves switched on"></canvas>
+          <div id="closeup-waves-rows"></div></div>
+        <div><h3>Spectrum of these eight seconds</h3>
+          <canvas id="closeup-waves-spectra" role="img" aria-label="Power spectra of the stretch as recorded and of the waves switched on"></canvas>
+          <button id="closeup-waves-reset" type="button">Put every wave back</button></div>
       </div>
       <p id="closeup-key" class="key"></p>
       <p id="closeup-lesson" class="key" data-kind="spindle">Spindles swell, fade and leave quiet gaps.
@@ -150,6 +159,11 @@
         before you believe a number. The 140 µV cutoff is set by hand, not Masimo's, and it
         only knows size: a very large slow wave would be rejected too, and a small blink
         would not.</p>
+      <p id="closeup-lesson-waves" class="key" data-kind="waves" hidden>These switches and
+        amounts change this picture only, not the running case or its index. The split is exact
+        because the simulator made the trace by adding these waves, and kept each one. A real
+        monitor only has the sum. Filtering can estimate the waves, but neighboring bands
+        overlap, so the pieces would not match these.</p>
     </section>
 
     <section class="waves" aria-label="Wave decomposition">

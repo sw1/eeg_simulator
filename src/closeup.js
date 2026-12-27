@@ -8,6 +8,7 @@
 import { FS, CHANNELS } from './generator.js';
 import { bandpass, envelope } from './features.js';
 import { ARTIFACT_UV, EPOCH_S, FLAT_S, FLAT_UV, WINDOW_S } from './metrics.js';
+import { BAND_KEYS } from './params.js';
 import { createPharmacodynamics } from './pharmacodynamics.js';
 import { Simulation } from './simulation.js';
 import { psd } from './spectrum.js';
@@ -24,6 +25,7 @@ const ALPHA_BAND = [10.5, 5]; // wide enough for an old patient's 8 Hz alpha
 export const CLEAR = 0.25; // correlation worth naming, hand-set: see the tests
 export const RIDE = 0.8; // how strongly the switch and the examples couple alpha
 const LEAD_N = 5 * FS; // trace kept before a burst: more flat than burst
+export const WAVES = [...BAND_KEYS, 'rest']; // what the trace is taken apart into
 const JOIN_S = 0.25; // muscle on a blink crosses the cutoff more than once
 
 // forwards then backwards, so a swell sits under the waves that made it
@@ -189,10 +191,41 @@ function artifactViews(found, n) {
 }
 
 /**
+ * The waves the generator added up to make the trace, one per entry of WAVES.
+ * read back, not filtered out: neighbouring bands overlap, so a filter gives
+ * each band some of the next one's power and the pieces stop matching.
+ */
+function wavesOf(sim, ch, n) {
+  const parts = BAND_KEYS.map((key) => sim.recentComponent(key, ch, n));
+  const rest = new Float64Array(n);
+  for (const key of ['background', 'emg', 'blink']) {
+    sim.recentComponent(key, ch, n).forEach((v, i) => { rest[i] += v; });
+  }
+  return [...parts, rest];
+}
+
+/** the view from `from` put back together, each wave times its gain */
+export function rebuild(parts, gains, from) {
+  const out = new Float64Array(VIEW_N);
+  parts.forEach((v, k) => {
+    for (let i = 0; i < VIEW_N; i++) out[i] += gains[k] * v[from + i];
+  });
+  return out;
+}
+
+/** the views to step through, with `from` among them and open, else the newest */
+export function wavesViews(n, from = null) {
+  const steps = everyView(n);
+  if (from === null) return { views: steps, open: steps.length - 1 };
+  const views = [...new Set([...steps, from])].sort((a, b) => a - b);
+  return { views, open: views.indexOf(from) };
+}
+
+/**
  * The last minute of one channel, with its spindles and the views to step
  * through. `bursts` is the same for flat stretches, or null if there are none,
- * `artifacts` likewise for samples past the cutoff, and `ride` for how alpha
- * follows the slow wave.
+ * `artifacts` likewise for samples past the cutoff, `ride` for how alpha
+ * follows the slow wave, and `parts` the waves that add up to it.
  */
 export function snapshot(sim, ch) {
   const n = Math.min(60 * FS, sim.n);
@@ -221,7 +254,8 @@ export function snapshot(sim, ch) {
   const found = findArtifacts(CHANNELS.map((_, k) => sim.recent(k, n)));
   const artifacts = found.length ? artifactViews(found, n) : null;
   const { epochs } = sim;
-  return { x, wave, outline, t0, epochs, spindles, views, open, bursts, ride, artifacts };
+  const parts = wavesOf(sim, ch, n);
+  return { x, wave, outline, t0, epochs, spindles, views, open, bursts, ride, artifacts, parts };
 }
 
 const propofolAt11Min = () => createPharmacodynamics({
