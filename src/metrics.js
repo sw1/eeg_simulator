@@ -6,8 +6,8 @@ import { psd, bandPower, spectralEdge, toDb } from './spectrum.js';
 export const EPOCH_S = 1.2; // the spectrogram's update interval in the manual
 export const WINDOW_S = 4;
 const ARTIFACT_UV = 140; // above large slow waves, below blinks
-const FLAT_UV = 5;
-const FLAT_S = 0.5;
+export const FLAT_UV = 5;
+export const FLAT_S = 0.5;
 const SR_WINDOW_S = 60;
 const INDEX_EPOCHS = 10;
 
