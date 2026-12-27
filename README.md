@@ -45,6 +45,9 @@ JavaScript modules from `file://`. Any static host, such as GitHub Pages, does.
 - A switch that makes alpha largest on the crests or in the troughs of the slow
   wave, off by default. The trace changes and the spectrum does not. The frozen
   close-up shows both patterns side by side.
+- The same close-up puts a blink beside a clean stretch of the same case, with the
+  index and spectral edge shown at the time. A blink holds the index and blanks
+  the spectral edge until it has left the 4 s analysis window.
 - Markers for the patterns worth teaching: spindles, a steady alpha, a theta
   hump, fast activity and bursts. They are detected from the drawn signal by
   `src/features.js`, never read from the patient state, so they can be wrong

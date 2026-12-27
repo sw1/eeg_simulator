@@ -5,7 +5,7 @@ import { psd, bandPower, spectralEdge, toDb } from './spectrum.js';
 
 export const EPOCH_S = 1.2; // the spectrogram's update interval in the manual
 export const WINDOW_S = 4;
-const ARTIFACT_UV = 140; // above large slow waves, below blinks
+export const ARTIFACT_UV = 140; // above large slow waves, below blinks. hand-set
 export const FLAT_UV = 5;
 export const FLAT_S = 0.5;
 const SR_WINDOW_S = 60;
@@ -90,6 +90,9 @@ export class Metrics {
     // hold the last index through artifact and flat line, as neither has a
     // meaningful frequency content
     const isFlat = flat > 0.5 * nNew;
+    // a blink is slow and large, so left in the window it drags the spectral
+    // edge from about 25 Hz to 5 and an awake patient looks deep
+    const noEdge = isFlat || dirty;
     if (!dirty && !isFlat) {
       this.ratios.push(toDb(bandPower(both, 20, 45)) - toDb(bandPower(both, 0.5, 14)));
       if (this.ratios.length > INDEX_EPOCHS) this.ratios.shift();
@@ -108,10 +111,11 @@ export class Metrics {
       emg: 100 * Math.min(1, Math.max(0, (muscle - 0.6) / 5)),
       sr: 100 * sr,
       artf: (100 * total('artifact')) / n,
-      sefl: isFlat ? NaN : spectralEdge(left),
-      sefr: isFlat ? NaN : spectralEdge(right),
+      sefl: noEdge ? NaN : spectralEdge(left),
+      sefr: noEdge ? NaN : spectralEdge(right),
       asym: l + r > 0 ? (100 * (l - r)) / (l + r) : 0,
       artifact,
+      dirty, // artifact anywhere in the window, not only in the new epoch
       flat: isFlat,
       left,
       right,
