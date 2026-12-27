@@ -217,8 +217,9 @@ ordinary and 34 vulnerable, against the paper's 42 (38–48) and 34 (26–41);
 suppression 0.9% mean and 5.9% max against 2.1% and 2.6%. An independent check
 nobody tuned for: a 90-year-old at 1.06 aaMAC sevoflurane reads a mean index
 near 47 in the full integration case, against 46.2 and 47.0 measured at 1.00 and
-1.04 aaMAC — but see D-xx on that cross-check, which only holds with the
-residual propofol and fentanyl that case carries.
+1.04 aaMAC. That cross-check is weaker than it looks and gets its own entry: it
+only holds in the full integration case, which carries about 8% suppression plus
+residual propofol and fentanyl. Sevoflurane alone at that aaMAC reads nearer 58.
 
 **Still wrong, deliberately left.** Suppression after an induction bolus lasts a
 couple of minutes (166 s on the docs' seed, 122 s on seed 7) against the paper's
