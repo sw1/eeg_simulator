@@ -7,12 +7,16 @@ import { FeatureDetector } from './features.js';
 const BLOCK = 25; // params are refreshed every 0.1 s
 const EPOCH_N = Math.round(EPOCH_S * FS);
 const WINDOW_N = Math.round(WINDOW_S * FS);
-const RING_N = 60 * FS;
+// how far back the samples go: as wide as the spectrogram opens, so anything on it
+// can be looked at. costs 2.4 MB a minute, nearly all of it the separate waves
+export const KEEP_S = 600;
 const MAX_EPOCHS = 7200 / EPOCH_S; // 2 h, as on the monitor
 export const DSA_HZ = 40;
 
 export class Simulation {
-  constructor({ source, seed = 1 } = {}) {
+  /** keepS: seconds of samples to keep, a multiple of 0.1 */
+  constructor({ source, seed = 1, keepS = KEEP_S } = {}) {
+    this.ringN = Math.round(keepS * FS);
     this.source = source;
     this.generator = new EegGenerator({ seed });
     this.metrics = new Metrics();
@@ -20,8 +24,8 @@ export class Simulation {
     this.features = []; // patterns measured in the newest epoch
     this.n = 0; // samples made so far
     this.debt = 0;
-    this.channels = CHANNELS.map(() => new Float32Array(RING_N));
-    this.comps = COMPONENTS.map(() => CHANNELS.map(() => new Float32Array(RING_N)));
+    this.channels = CHANNELS.map(() => new Float32Array(this.ringN));
+    this.comps = COMPONENTS.map(() => CHANNELS.map(() => new Float32Array(this.ringN)));
     this.epochs = [];
     this.epochCount = 0;
     this.flatSeen = 0;
@@ -33,6 +37,11 @@ export class Simulation {
 
   get t() {
     return this.n / FS;
+  }
+
+  /** the first sample still kept */
+  get oldest() {
+    return Math.max(0, this.n - this.ringN);
   }
 
   setSource(source) {
@@ -63,7 +72,7 @@ export class Simulation {
       this.debt -= BLOCK;
       this.params = this.#resolve();
       const { comps, channels } = this.generator.step(this.params, BLOCK);
-      const at = this.n % RING_N; // RING_N is a multiple of BLOCK, so no wrap
+      const at = this.n % this.ringN; // ringN is a multiple of BLOCK, so no wrap
       channels.forEach((x, ch) => this.channels[ch].set(x, at));
       comps.forEach((c, k) => c.forEach((x, ch) => this.comps[k][ch].set(x, at)));
       this.n += BLOCK;
@@ -109,9 +118,8 @@ export class Simulation {
   /** copy n samples ending at sample `end` from a ring; missing ones are 0 */
   #read(ring, n, end = this.n) {
     const out = new Float32Array(n);
-    const oldest = Math.max(0, this.n - RING_N);
-    for (let i = Math.max(0, oldest - (end - n)); i < n; i++) {
-      out[i] = ring[(end - n + i) % RING_N];
+    for (let i = Math.max(0, this.oldest - (end - n)); i < n; i++) {
+      out[i] = ring[(end - n + i) % this.ringN];
     }
     return out;
   }

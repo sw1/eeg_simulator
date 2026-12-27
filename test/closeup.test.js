@@ -5,11 +5,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FS } from '../src/generator.js';
-import { Simulation } from '../src/simulation.js';
+import { KEEP_S, Simulation } from '../src/simulation.js';
 import { createPharmacodynamics } from '../src/pharmacodynamics.js';
 import {
-  RIDE, VIEW_N, WAVES, cleanExample, findArtifacts, findFlats, findSpindles, propofolExample, rhythm, rideExamples,
-  rebuild, slowWaveExample, snapshot, wavesViews,
+  MINUTE_N, RIDE, VIEW_N, WAVES, cleanExample, findArtifacts, findFlats, findSpindles, minuteEnd, nearestView,
+  propofolExample, rhythm, rideExamples, rebuild, slowWaveExample, snapshot, wavesViews,
 } from '../src/closeup.js';
 import { ARTIFACT_UV } from '../src/metrics.js';
 import { bandPower, psd } from '../src/spectrum.js';
@@ -270,4 +270,39 @@ test('opening the waves keeps the stretch that was on show', () => {
   assert.deepEqual(kept.views, [...kept.views].sort((a, b) => a - b));
   const step = wavesViews(n, n - VIEW_N);
   assert.equal(new Set(step.views).size, step.views.length);
+});
+
+test('an older minute reads the same as when it was the newest', () => {
+  const { sim } = dexmedetomidine(3);
+  const end = sim.n;
+  const then = snapshot(sim, 1);
+  sim.advance(KEEP_S - 60); // its first sample is now the oldest one kept
+  const now = snapshot(sim, 1, end);
+  assert.equal(sim.oldest, end - MINUTE_N);
+  assert.equal(now.t0, then.t0);
+  assert.deepEqual(now.x, then.x);
+  assert.deepEqual(now.parts, then.parts);
+  assert.deepEqual(now.artifacts, then.artifacts);
+  // marks made just after the minute may add a spindle, never lose one
+  const kept = now.spindles.map((s) => s.at);
+  assert.ok(then.spindles.length && then.spindles.every((s) => kept.includes(s.at)));
+});
+
+test('the minute in view stays inside what is kept', () => {
+  const sim = new Simulation({ source: new StateSource('surgical'), seed: 1 });
+  sim.advance(30);
+  assert.equal(minuteEnd(sim, 0), sim.n, 'a case under a minute old has one stretch');
+  assert.equal(snapshot(sim, 0).x.length, sim.n);
+  sim.advance(KEEP_S + 60);
+  assert.equal(minuteEnd(sim, 0), sim.oldest + MINUTE_N);
+  assert.equal(minuteEnd(sim, sim.n + 1), sim.n);
+  assert.equal(minuteEnd(sim, sim.n - 1000.4), sim.n - 1000);
+  assert.equal(snapshot(sim, 0, minuteEnd(sim, 0)).x.length, MINUTE_N);
+});
+
+test('a tap opens the view nearest to it', () => {
+  const { views } = wavesViews(MINUTE_N);
+  assert.equal(nearestView(views, 0), 0);
+  assert.equal(nearestView(views, MINUTE_N), views.length - 1);
+  assert.equal(nearestView(views, views[4] + VIEW_N / 2 + 10), 4);
 });

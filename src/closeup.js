@@ -1,4 +1,4 @@
-// what the frozen close-up shows: which stretch of the last minute to magnify,
+// what the frozen close-up shows: which stretch of a minute to magnify,
 // and a ready-made stretch to put beside it. no dom.
 //
 // src/features.js says whether spindles are present in the last 20 s, not where
@@ -16,6 +16,8 @@ import { StateSource } from './states.js';
 
 export const VIEW_S = 8;
 export const VIEW_N = VIEW_S * FS;
+export const MINUTE_N = 60 * FS;
+const EXAMPLE_S = 60; // the ready-made cases need no more, and each keeps its own samples
 const BAND = [12, 6]; // centre and width, Hz; one filter for every drug
 const REACH_S = 20; // how far back a spindle mark was looking
 const APART_S = 1.5; // spindles closer than this count as one
@@ -195,11 +197,11 @@ function artifactViews(found, n) {
  * read back, not filtered out: neighbouring bands overlap, so a filter gives
  * each band some of the next one's power and the pieces stop matching.
  */
-function wavesOf(sim, ch, n) {
-  const parts = BAND_KEYS.map((key) => sim.recentComponent(key, ch, n));
+function wavesOf(sim, ch, n, end) {
+  const parts = BAND_KEYS.map((key) => sim.recentComponent(key, ch, n, end));
   const rest = new Float64Array(n);
   for (const key of ['background', 'emg', 'blink']) {
-    sim.recentComponent(key, ch, n).forEach((v, i) => { rest[i] += v; });
+    sim.recentComponent(key, ch, n, end).forEach((v, i) => { rest[i] += v; });
   }
   return [...parts, rest];
 }
@@ -221,18 +223,31 @@ export function wavesViews(n, from = null) {
   return { views, open: views.indexOf(from) };
 }
 
+/** the end of a minute that lies wholly inside the samples kept, nearest to `end` */
+export const minuteEnd = (sim, end) =>
+  Math.min(sim.n, Math.max(sim.oldest + MINUTE_N, Math.round(end)));
+
+/** which view holds sample `at` nearest its middle */
+export const nearestView = (views, at) => views.reduce((best, from, i) => (
+  Math.abs(from + VIEW_N / 2 - at) < Math.abs(views[best] + VIEW_N / 2 - at) ? i : best), 0);
+
 /**
- * The last minute of one channel, with its spindles and the views to step
- * through. `bursts` is the same for flat stretches, or null if there are none,
- * `artifacts` likewise for samples past the cutoff, `ride` for how alpha
- * follows the slow wave, and `parts` the waves that add up to it.
+ * The minute of one channel that ends at sample `end`, the newest unless told
+ * otherwise, with its spindles and the views to step through. `bursts` is the
+ * same for flat stretches, or null if there are none, `artifacts` likewise for
+ * samples past the cutoff, `ride` for how alpha follows the slow wave, and
+ * `parts` the waves that add up to it. one minute and not everything kept,
+ * because filtering all ten holds up a phone for about half a second.
  */
-export function snapshot(sim, ch) {
-  const n = Math.min(60 * FS, sim.n);
-  const x = sim.recent(ch, n);
+export function snapshot(sim, ch, end = sim.n) {
+  const n = Math.min(MINUTE_N, end - sim.oldest);
+  const x = sim.recent(ch, n, end);
   const { wave, outline } = rhythm(x);
-  const t0 = sim.t - n / FS;
-  const marks = sim.epochs.slice(-60).filter((e) => e.marks.includes('spindle')).map((e) => e.t);
+  const t0 = (end - n) / FS;
+  // a mark looks back, so one made after this minute can still be about it
+  const marks = sim.epochs
+    .filter((e) => e.t >= t0 && e.t < end / FS + REACH_S && e.marks.includes('spindle'))
+    .map((e) => e.t);
   const spindles = findSpindles(outline, (i) => {
     const t = t0 + i / FS;
     return marks.some((m) => t <= m && t > m - REACH_S);
@@ -251,10 +266,10 @@ export function snapshot(sim, ch) {
   const bursts = flats.length ? burstViews(flats, n) : null;
   const steps = everyView(n);
   const ride = { ...findRide(x), views: steps, open: steps.length - 1 };
-  const found = findArtifacts(CHANNELS.map((_, k) => sim.recent(k, n)));
+  const found = findArtifacts(CHANNELS.map((_, k) => sim.recent(k, n, end)));
   const artifacts = found.length ? artifactViews(found, n) : null;
   const { epochs } = sim;
-  const parts = wavesOf(sim, ch, n);
+  const parts = wavesOf(sim, ch, n, end);
   return { x, wave, outline, t0, epochs, spindles, views, open, bursts, ride, artifacts, parts };
 }
 
@@ -275,7 +290,7 @@ const propofolAt11Min = () => createPharmacodynamics({
  */
 export function propofolExample({ seed = 1 } = {}) {
   const params = propofolAt11Min();
-  const sim = new Simulation({ source: { at: () => params }, seed });
+  const sim = new Simulation({ source: { at: () => params }, seed, keepS: EXAMPLE_S });
   sim.advance(24);
   const x = sim.recent(0, 24 * FS);
   return { x, ...rhythm(x), from: viewStart(12 * FS, x.length), sim };
@@ -290,7 +305,7 @@ export function slowWaveExample({ seed = 2 } = {}) {
   const params = structuredClone(new StateSource('surgical').settled());
   params.bands.slow.amp = 22;
   params.bands.delta.amp = 14;
-  const sim = new Simulation({ source: { at: () => params }, seed });
+  const sim = new Simulation({ source: { at: () => params }, seed, keepS: EXAMPLE_S });
   sim.advance(24);
   const x = sim.recent(0, 24 * FS);
   return { x, from: viewStart(12 * FS, x.length), sim };
@@ -299,7 +314,7 @@ export function slowWaveExample({ seed = 2 } = {}) {
 /** the awake preset with its blinks left out, for a case with no clean stretch */
 export function cleanExample({ seed = 3 } = {}) {
   const params = { ...new StateSource('awake').settled(), blink: 0 };
-  const sim = new Simulation({ source: { at: () => params }, seed });
+  const sim = new Simulation({ source: { at: () => params }, seed, keepS: EXAMPLE_S });
   sim.advance(24);
   const x = sim.recent(0, 24 * FS);
   return { x, t0: 0, epochs: sim.epochs, from: viewStart(12 * FS, x.length), sim };
@@ -315,7 +330,7 @@ export function cleanExample({ seed = 3 } = {}) {
 export function rideExamples({ seed = 38 } = {}) {
   const make = (coupling) => {
     const params = { ...propofolAt11Min(), coupling };
-    const sim = new Simulation({ source: { at: () => params }, seed });
+    const sim = new Simulation({ source: { at: () => params }, seed, keepS: EXAMPLE_S });
     sim.advance(60);
     const x = sim.recent(0, 60 * FS);
     return { x, ...findRide(x), from: viewStart(30 * FS, x.length), spec: meanSpectrum(sim), sim };

@@ -201,6 +201,7 @@ button[aria-pressed=true] { background: var(--accent); border-color: var(--accen
 .closeup h3 { font-size: 14px; margin: 0 0 4px; }
 .closeup canvas { height: 270px; }
 #closeup-where { font-size: 15px; }
+.closeup .minute { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 8px 0; }
 .closeup .waves { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; margin: 8px 0; }
 .closeup #closeup-waves-sum { height: 170px; }
 .closeup .row { grid-template-columns: 112px minmax(0, 1fr) 140px; }
