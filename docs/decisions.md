@@ -235,3 +235,681 @@ for the suppression duration.
 −0.00301 against our 2.05, −0.00269; they agree to 3.7% at age 90), and
 modelling the monitor's under-reading of burst suppression (BIS SR sensitivity
 75.4%, specificity 100%, kappa 0.82 against visual adjudication).
+
+---
+
+## D-04 Measure the index from the signal, don't assert it, and don't retune it
+
+**Status** settled, constants still hand-set · **Decided** Steve declined
+changing the formula, 2026-12-25, and has held to that since · **Lives in**
+`src/metrics.js` `simulatedIndex`
+
+**Question.** The depth index drives everything a resident looks at. Compute it
+from the generated signal, or set it from the drug model directly? And when a
+case reads the wrong depth, is the formula the thing to adjust?
+
+**Evidence.**
+
+- [published] The PSi algorithm is proprietary. Nothing published lets anyone
+  reproduce it.
+- [hand-set] What the model has instead: the median over ten epochs of
+  dB(20–45 Hz) − dB(0.5–14 Hz), through `100 / (1 + exp(−0.14 × (ratio + 19.5)))`,
+  scaled by (1 − suppression ratio). The 0.14 and the 19.5 were typed in so the
+  awake preset reads above 80 and surgical depth reads 25–50. No fit, no source.
+- [measured] Because it is measured off the samples, the index is fooled the way
+  a real one is: ketamine reads 85–88 while propofol at the same depth reads 36,
+  and dexmedetomidine reads low without being propofol-deep. Neither is asserted
+  anywhere; both fall out of the bands.
+- [measured] A diagnostic rule that has now held three times: when a case reads
+  the wrong depth, compare it with propofol at the same `ceGaba` first. At equal
+  exposure the formula has always been fine, and the difference has always been
+  in how much 20–45 Hz power that drug's table leaves. Twice this found a real
+  bug (D-03, D-05) and once a guessed parameter (D-06).
+
+**Options.**
+
+1. Assert the index from the drug model. Reads correctly by construction, and
+   teaches nothing about how a monitor can be wrong.
+2. Measure it and retune its constants whenever a case reads off.
+3. Measure it, and treat a wrong reading as evidence about the bands rather than
+   about the formula.
+
+**Decision.** Option 3. Steve declined to change the formula; nothing has yet
+needed it. The constants remain hand-set and nobody has reviewed them against
+real PSi or BIS distributions.
+
+**What would change it.** A published index-against-exposure curve to calibrate
+the logistic against, or a case that reads wrong while propofol at matched
+exposure reads right, which would be the first real evidence against the formula.
+
+**Residual risk.** The agreement with Morisson's mean BIS of 46–47 at 1 aaMAC
+(D-09) is partly an accident of two hand-set constants. Teaching "the number
+agrees with the literature" overstates it. What is defensible is the *ordering*
+between drugs, not the absolute value.
+
+---
+
+## D-05 The ketamine adjunct moved the index the wrong way: fix the interaction, not the table
+
+**Status** settled · **Decided** Steve picked the full fix on a card
+("Yeah fix them"), 2026-12-25, PR 11 · **Lives in** `src/pharmacodynamics.js`
+(`gabaAttenuation`), `docs/pharmacodynamics.md` under Ketamine
+
+**Question.** Ketamine added to a steady volatile *lowered* the simulated index
+(52 → 37 at 2.6% sevoflurane, age 50), where clinically a processed index rises.
+Is the measured ketamine table wrong, or is the code around it?
+
+**Evidence.**
+
+- [published, full text read] Akeju 2016 *Clin Neurophysiol* (ketamine, n = 12):
+  slow-delta +3.9 dB [3.0, 4.9], theta +5.4 dB [4.4, 6.4], beta −5.7 dB
+  [−6.5, −4.7], gamma +1.8 dB [0.7, 2.8], power reduced across 9.2–26.9 Hz. All
+  against an **awake** baseline, in patients given ketamine as the sole agent.
+- [published, abstract read] Akeju 2016 *Clin Neurophysiol* (GABAA arm, n = 10
+  isoflurane and n = 9 desflurane): ketamine added to a volatile *produced*
+  13–40 Hz oscillations and significantly reduced the volatile's slow, theta and
+  alpha power.
+- [measured] **The measurement contradicted the model's own structure, not the
+  published table.** Two code faults. `gabaAttenuation` reduced the
+  anaesthetic's slow, theta and alpha but left delta untouched, although both
+  Akeju papers report slow and delta as *one* band: the six-band split is this
+  model's own, so attenuating half a source band was an artefact, and an adjunct
+  dose piled ketamine's own +3.9 dB onto an untouched volatile delta. And
+  subtracting ketamine's awake-referenced −5.7 dB of beta from a volatile's
+  already-reduced beta says the opposite of what the same paper's GABAA arm
+  found.
+- [measured, after the fix, three seeds] 2.6% sevoflurane alone reads 39–41; a
+  1.5 mg/kg adjunct bolus takes it to 60; 0.5 mg/kg gives 45–46. Ketamine as sole
+  agent unmoved at 88 against propofol's 36. Nothing tagged `measured` changed.
+
+**Options.**
+
+1. Retune the index or ketamine's band values until the direction comes out
+   right. Would have falsified a measured table to cover a structural bug.
+2. Attenuate delta as well, i.e. apply one rule across all six bands, so that
+   `gabaDb *= ketAtten`. The negative volatile beta and gamma entries are then
+   lifted back toward awake by the same factor, which is what the GABAA arm
+   describes. One coefficient, six bands, no new parameter.
+3. Model ketamine's beta against the *current* state rather than against awake.
+   Mechanistically the most defensible and needs a state-dependent term nobody
+   has measured.
+
+**Decision.** Option 2.
+
+**What would change it.** A study giving band power for ketamine added to a
+volatile at matched depth, against that volatile rather than against awake,
+which would turn the ×0.45 attenuation from an assumption into a measurement.
+
+**Residual risk.** The ×0.45 at full effect sets how much the index rises, and
+it is an assumption; only the direction is measured. Do not teach the size of
+the rise.
+
+---
+
+## D-06 The volatile read light: narrow a guessed gap rather than touch a measured one
+
+**Status** settled · **Decided** Steve chose "both fixes, keep the agent
+ordering" on a card, 2026-12-25, PR 11 · **Lives in** `src/drug-parameters.js`
+(sevoflurane, isoflurane, desflurane beta and gamma)
+
+**Question.** A volatile alone read about ten index points lighter than propofol
+at the same effect-site exposure. Which parameter gives?
+
+**Evidence.**
+
+- [published, full text read] Akeju 2014 *Anesthesiology* (sevoflurane vs
+  propofol, n = 30 each): sevoflurane shows higher theta and higher beta
+  (12–25 Hz) power than propofol "at similar slow and alpha power". Only the
+  *ordering* is measured, and even that at matched slow and alpha.
+- [assumption] The model's gap was beta −4 and gamma −11 dB against propofol's
+  −8 and −14, i.e. 4 dB and 3 dB clear. Both numbers were guesses.
+- [measured] That gap put sevoflurane 1.9% at age 50 at index 58 and 1.5% in a
+  90-year-old at 59, against Morisson 2026's mean BIS 46.2 at 1.00 aaMAC in
+  over-70s. Narrowed to beta −7 and gamma −13, the same doses read 48 and 50,
+  and propofol at 100 µg/kg/min reads 49.
+- [measured] After the change the sevoflurane-versus-propofol difference rests
+  on theta (+7 against +2 dB) and alpha peak frequency (9.2 against 10.3 Hz),
+  both measured, rather than on a guessed beta gap. 1 dB of beta is left so the
+  ordering still exists.
+
+**Options.** (1) Retune the index. (2) Narrow the guessed beta and gamma gap.
+(3) Leave it and treat the volatile as genuinely lighter at matched exposure,
+which contradicts the only elderly dose-response figures we have.
+
+**Decision.** Option 2. No parameter tagged `measured` changed, so the tag
+tally stayed at 18 measured / 3 opinion / 33 assumption of 54 band parameters.
+
+**What would change it.** Beta and gamma power for sevoflurane and propofol
+against a common baseline at matched aaMAC. Akeju 2014 reports the comparison
+only at matched slow and alpha power, which is not the same thing.
+
+**Residual risk.** Agent ordering is now carried by 1 dB in beta plus the theta
+and peak-frequency differences. It is visible on a spectrum but it is thin; a
+resident asked to tell sevoflurane from propofol off the beta band alone would
+be guessing, and so would the model.
+
+---
+
+## D-07 A vulnerable-brain axis separate from age, and how much of it to believe
+
+**Status** settled · **Decided** Steve approved, 2026-12-25, PRs 4 and 7 ·
+**Lives in** `src/drug-parameters.js` (`SENSITIVITY`), case-panel checkbox,
+`docs/pharmacodynamics.md` "Sensitivity: a second axis, not more age"
+
+**Question.** A quarter of Morisson's 70+ cohort burst-suppressed on an ordinary
+induction and the rest did not, at the same mg/kg. The model had only age. Add a
+patient-level axis, make age steeper, or leave it?
+
+**Evidence.**
+
+- [published, full text read] Morisson 2026, n = 239 aged ≥ 70: 61/239 (25.5%)
+  suppressed at 1.31 vs 1.28 mg/kg (P = 0.414), lowest BIS 34 (26–41) vs 42
+  (38–48), P < 0.001, and 28 (5–71) vs 1 (0–4) min with SR > 0 over the case at
+  comparable aaMAC and comparable mean BIS. **Age did not differ**: 75 (73–80) vs
+  76 (73–80), P = 0.585.
+- [published] The paper's own preoperative EEG markers of the phenotype are
+  weak: of 22 baseline variables only alpha peak frequency (8.24 vs 8.47 Hz,
+  P = 0.004) and theta wPLI (0.07 vs 0.09, P = 0.044) separated the groups;
+  EEG-only AUC 0.66 (0.57–0.74) against clinical 0.75 (0.68–0.81). Exploratory
+  design, no multiplicity correction, no external validation.
+- [measured] The multiplier was tuned by driving the signal chain, not derived:
+  at 75 years on 1.3 mg/kg, ordinary reads a lowest index of 39 and vulnerable
+  34, against their 42 (38–48) and 34 (26–41).
+- [measured] It was ×1.9 while the model had no age term on hypnotic potency,
+  because it was doing that job too. Once D-03 added the potency term, ×1.15 was
+  what remained, which is also a more plausible amount of between-patient
+  variation than 90%.
+
+**Options.** (1) Steepen age. Contradicted by the paper's own null for age
+within the cohort. (2) A separate multiplier on GABAergic hypnotic exposure, so
+depth and suppression move together. (3) Model the preoperative EEG markers and
+let the phenotype be predicted. The markers are too weak to carry it.
+
+**Decision.** Option 2, at ×1.15, tagged `assumption (phenotype measured)`.
+Deliberately **not** taken from the paper: the preoperative markers, and the
+delirium association (16.4% vs 2.2%, unadjusted OR 8.4 [2.3–38.4] on 14 events
+total), which is hypothesis-generating and not something a simulator should
+teach as a number.
+
+**What would change it.** A measured Ce50 or dose-response difference between
+the phenotypes, rather than a difference in lowest BIS at a fixed dose.
+
+**Residual risk.** Two readings to avoid. The checkbox is not a diagnosis: no
+preoperative measurement in the model, or in the paper, identifies these
+patients prospectively. And because age now dominates (the age term moves the
+suppression threshold by 0.34 reference units over 40 years against this axis's
+15%), a sensitive young brain does **not** suppress where an ordinary old one
+does not. An earlier test asserted the opposite and was wrong.
+
+---
+
+## D-08 KNOWN FAILURE: post-induction suppression lasts too long
+
+**Status** open, deliberately left · **Lives in** `src/pharmacodynamics.js`
+(`makeIvKernels`), Teaching guide known-failures list
+
+**Question.** How long should burst suppression last after an induction bolus?
+
+**Evidence.**
+
+- [published, full text read] Morisson 2026: median time with SR > 0 of 48 s
+  (0–104), mean SR 2.1% (0–9.2), max SR 2.6% (0–17.5). Shallow and brief.
+- [measured] The model gives a couple of minutes: 166 s on the docs' seed and
+  122 s on seed 7, at 75 years on 1.3 mg/kg. Quote it as a range, not a number;
+  it is seed-dependent.
+- [measured] Before the redistribution split (D-03) it was five minutes, with the
+  effect site peaking 5.6 min after the bolus against a real peak nearer 2 min.
+  The split brought the peak to about 3 min.
+- [assumption] The remaining cause is structural: the effect-site exposure stays
+  just over the suppression threshold for as long as the bolus is near its peak,
+  and nothing in a one-compartment effect site with two disposition phases makes
+  that tip sharper. PR 4's soft toe on the suppression curve makes the
+  near-threshold region shallower still.
+
+**Options.** (1) Raise the suppression threshold so the window closes sooner,
+which would break the 25.5% incidence that D-07 is calibrated to. (2) Add a
+third disposition phase or a proper three-compartment model. (3) Leave it and
+state it.
+
+**Decision.** Option 3 for now. It is in the Teaching guide's known-failures
+list.
+
+**What would change it.** Someone wanting to teach the *duration* of
+post-induction suppression rather than its occurrence. Then option 2, which is a
+real piece of work and would need every bolus case re-measured.
+
+**Residual risk.** A resident could take from this that post-induction
+suppression typically runs for minutes. It does not: the paper's median is under
+a minute, and the model is above their upper quartile.
+
+---
+
+## D-09 The 90-year-old cross-check is softer than it looked
+
+**Status** settled; the docs were corrected rather than the model ·
+**Decided** ours, inside Steve's standing merge-and-rebuild instruction,
+2026-12-25, PR 11 · **Lives in** `docs/pharmacodynamics.md`, Teaching guide
+90-year-old answer
+
+**Question.** The 90-year-old integration case read a mean index of 47.5 at
+1.06 aaMAC against Morisson's 46.2 and 47.0 at 1.00 and 1.04 aaMAC, with nothing
+tuned for it. Is that the independent validation it appears to be?
+
+**Evidence.**
+
+- [measured] **The re-measurement contradicted the project's own published
+  claim.** Re-run on main at f1755a3, sevoflurane *alone* at the same aaMAC in
+  the same patient read nearer 58, and 1.8% at age 50 read 60. The 47.5 window
+  also carries about 8% suppression plus the residue of a 1.0 mg/kg propofol
+  induction and 2 µg/kg of fentanyl. So the agreement was between two multi-drug
+  cases, not between a volatile dose-response and theirs.
+- [published] Their mean BIS is itself a whole-case average including opioid and
+  suppressed epochs, so even a matched comparison is soft.
+- [measured] After D-06 narrowed the volatile's beta and gamma, sevoflurane alone
+  reads 46 at 1.6% in the 90-year-old and 48 at 1.9% at age 50, so the
+  dose-response and the integration case now agree with each other as well as
+  with the paper.
+- [measured] Also learned here: index figures in the docs are read-window and
+  seed dependent. The old line "sevo 1.8% at age 50 reads 68" did not reproduce;
+  it measured 59.5 over a 30 min run on main at 257b37a. Re-measure before
+  quoting any of them.
+
+**Decision.** State the weaker version. `docs/pharmacodynamics.md` was corrected
+in the same PR and the Teaching guide carried the old claim in five places, all
+chased down. The check stands as a soft cross-check, not a validation.
+
+**What would change it.** A volatile-only dose-response in over-70s, without
+opioid and without suppressed epochs in the averaging window.
+
+**Residual risk.** This is the entry to re-read before anyone cites the model as
+agreeing with published BIS values. One agreement, between two multi-drug cases,
+partly on hand-set index constants (D-04), is not validation.
+
+---
+
+## D-10 An opioid needs two exposures, and both opioids share one table
+
+**Status** settled · **Decided** Steve approved the scope on a card,
+2026-12-25, PR 7 · **Lives in** `src/drug-parameters.js` (`refBolus`, `refRate`,
+`eegRefMultiple`), `docs/pharmacodynamics.md` under Opioids
+
+**Question.** The published opioid EEG signature is from 30–70 µg/kg of
+fentanyl. Antinociception is near-maximal at a fiftieth of that. One exposure
+scale cannot serve both, so what should `ce = 1` mean?
+
+**Evidence.**
+
+- [published, abstract read] Sebel 1981 *Anesthesiology*, n = 39 cardiac
+  patients: fentanyl 30–70 µg/kg produces high-voltage slow delta, consistently,
+  with no awareness and no burst suppression.
+- [published, abstract read] Olofsen 2002 *Anesthesiology*, n = 36: remifentanil
+  at 8 ng/ml raised the sevoflurane C50 for spectral edge by 80% but did **not**
+  change the C50 derived from BIS. Supports the split: an ordinary dose acts on
+  nociception without moving the processed index.
+- [measured] With one scale set to the high-dose exposure, an ordinary 1 µg/kg
+  remifentanil bolus was handed a 30 µg/kg fentanyl EEG: index 69 on its own,
+  24 on top of an elderly induction (see D-03).
+- [assumption] Remifentanil now shares fentanyl's high-dose table on a per-µg
+  equipotency assumption. What is published is a class effect of mu agonism; the
+  equipotency is ours.
+
+**Options.** (1) Keep one scale at the high dose; an ordinary dose then blunts
+nothing. (2) Keep one scale at the clinical dose; every ordinary dose then
+prints slow delta. (3) Two exposures: a clinical reference dose for blunting,
+and a multiple (×15) at which the EEG signature lives.
+
+**Decision.** Option 3. Fentanyl 2 µg/kg and 0.03 µg/kg/min, remifentanil
+1 µg/kg and 0.25, with the EEG signature at fifteen times that. Stimulus
+blunting fell from exp(−1.6) to exp(−0.9) in the same change, because with a
+clinical reference dose 1.6 would have blunted four fifths of a laryngoscopy.
+
+**What would change it.** Dose-ranging EEG data for remifentanil specifically,
+which would replace the equipotency assumption and probably the ×15.
+
+**Residual risk.** The panel's remifentanil row exists mainly so Morisson's
+induction can be ordered at all. The model will not teach anything true about
+remifentanil's *own* EEG signature, because it does not have one.
+
+---
+
+## D-11 Infusions arrive with their loading dose, because otherwise they do nothing
+
+**Status** settled · **Decided** Steve approved, 2026-12-25, PR 3 ·
+**Lives in** `src/pharmacodynamics.js` (`loadOverMin`, `loadWeight`),
+`src/ui/case-panel.js`
+
+**Question.** With a 100 min effect-site half-life, a dexmedetomidine infusion
+needs over eight hours to reach its own steady state, so the reference rate
+meant nothing inside a one-hour teaching case. Fix the kinetics, fix the UI, or
+model how infusions are actually started?
+
+**Evidence.**
+
+- [measured] Dexmedetomidine at 0.5 µg/kg/h reached ce 0.05 at 20 min. Propofol
+  with no bolus left the index in the 80s for ten simulated minutes. A resident
+  starting an infusion saw nothing happen.
+- [published] The Akeju 2014 dexmedetomidine regimen was a 1 µg/kg load over
+  10 min followed by an infusion, which is the reference the band table is
+  against — and the panel could not order a load at all.
+- [assumption] The plateau principle: a loaded infusion settles in about the
+  loading interval. The intervals (propofol, fentanyl, ketamine 10 min;
+  dexmedetomidine 15; remifentanil 5) are clinical practice, not fitted.
+
+**Options.** (1) Shorten the effect-site half-lives so infusions bite sooner.
+Would falsify the kinetics to fix the UI. (2) Make the resident give a bolus
+first. Honest but it hides the drug behind a UI step. (3) Model an infusion as
+coming with the loading dose that brings the effect site to its own plateau over
+`loadOverMin`.
+
+**Decision.** Option 3. The load is a real dose inside the model rather than a
+reshaped curve, so the steady state is unchanged (the reference rate still means
+ce = 1), stopping still washes out at `tHalfElim`, and turning a running
+infusion up loads only the difference. Giving the load explicitly as well, which
+the panel's Load button does, overshoots the plateau on purpose, as it does in a
+patient.
+
+**What would change it.** Nothing in the literature; this is a modelling
+convention. It would need revisiting if anyone wanted to teach unloaded infusion
+kinetics, where the point *is* that nothing happens for an hour.
+
+**Residual risk.** A resident could conclude that infusions always take effect
+promptly. The model is assuming a loaded start, which is a clinical choice, not
+a property of the drug.
+
+---
+
+## D-12 Don't retune the absolute amplitude to the one absolute anchor we have
+
+**Status** settled, with a known over-extension · **Decided** ours,
+2026-12-25, PR 7 · **Lives in** `src/states.js` (`AWAKE_BASELINE`),
+`docs/pharmacodynamics.md` "An absolute amplitude anchor, at last"
+
+**Question.** Every other source reports dB against its own baseline, so nothing
+fixes the simulator's absolute µV. Morisson 2026 prints absolute awake band
+power. Retune `AWAKE_BASELINE` to it?
+
+**Evidence.**
+
+- [published, full text read] Morisson 2026 Table 2, 60 s eyes-closed
+  preoperative EEG on a four-channel frontal montage, n = 239 aged ≥ 70, median
+  (IQR) µV²: total 88.3 (44.9–238.5), delta 56.9, theta 4.7, alpha 3.5, beta 5.5,
+  gamma 2.9; aperiodic exponent 1.12, offset 0.76.
+- [measured] Our baseline is about 62 µV² in total at age 50 before background
+  and age factors, which is the same ballpark as their 88.3. The *shape* is not:
+  64% of their power sits in delta, where ours has beta as the largest band.
+- [measured, from the model's own integration work] An awake blink swamps
+  measured delta in this simulator even after artifact rejection (awake blink
+  peaks reach 204 µV, emergence 251). A frontal montage with eyes closed collects
+  ocular drift and blink transients in exactly the 0.5–4 Hz band, so their delta
+  figure plausibly measures the same artefact.
+
+**Options.** (1) Retune the whole baseline to their shape, importing a probable
+ocular artefact as physiology. (2) Retune the total only. (3) Leave it, record
+the comparison, and name the total as the number to come back to.
+
+**Decision.** Option 3. `AWAKE_BASELINE` is also pinned to the AWAKE preset in
+`src/states.js`, so the drug model and the preset states start from one picture;
+moving it rescales every trace together without changing any drug's signature.
+
+**Known over-extension, stated rather than fixed.** The age amplitude factor is
+applied to the awake trace as well, although Purdon measured it only under
+anaesthesia. Awake power does fall with age, but not necessarily by that factor,
+so the awake end of an elderly case is the least defensible part of the model.
+
+**Residual risk.** Nothing in this simulator fixes absolute amplitude. Do not
+teach µV values off it, only shapes and relative changes.
+
+---
+
+## D-13 Don't chase 8.47 Hz: the awake alpha peak is montage-dependent
+
+**Status** settled · **Decided** ours, 2026-12-25, PR 7 · **Lives in**
+`src/params.js` (awake alpha peak, age slope), `docs/pharmacodynamics.md`
+
+**Question.** Morisson measured an awake alpha peak of 8.47 Hz (8.22–9.24) in a
+cohort of median age 76. The model, after letting the age shift apply to the
+awake trace too, gives 9.5 Hz at 76. Steepen the slope to match?
+
+**Evidence.**
+
+- [published, full text read] 8.47 Hz, but on Fp1, Fp2, F7, F8: a prefrontal and
+  frontal montage, where the posterior alpha rhythm is attenuated and a fitted
+  peak reads low.
+- [published, abstract only] Purdon 2015 gives the direction of the age-related
+  slowing, not a slope.
+- [measured] Matching 8.47 Hz at 76 with any plausible linear slope pushes the
+  *anaesthetised* alpha peak to the bottom of the generator's alpha band in the
+  elderly, where it stops being an alpha hump at all.
+
+**Decision.** Apply the age shift to the awake trace (it previously applied only
+with a drug on board, which was wrong), but do not steepen it. Their figure is
+treated as a lower bound for a frontal montage; ours is unverified above 70.
+
+**What would change it.** An awake alpha peak against age from a montage
+comparable to the simulated one, or a measured slope rather than two endpoints.
+
+**Residual risk.** Any awake alpha peak the model shows above age 70 is an
+extrapolation, and the one published figure nearby is a full hertz lower.
+
+---
+
+## D-14 Pattern markers read the samples, with hand-set thresholds
+
+**Status** settled; thresholds unreviewed · **Decided** ours for the
+thresholds, Steve approved the design and the row flags, 2026-12-25, PRs 6, 8
+and 9 · **Lives in** `src/features.js` (the `T` table)
+
+**Question.** Should the teaching labels ("Spindles", "Steady alpha", "Theta
+hump", "Fast activity", "Bursts") be taken from the drug model, which knows the
+answer, or detected from the drawn samples?
+
+**Evidence.**
+
+- [measured] Detecting from the samples means a label can be wrong exactly where
+  a monitor's would be: muscle read as gamma, a waxing alpha read as a spindle, a
+  hand-muted band missing. Nothing in `features.js` knows which drug is running.
+- [measured] Spindles separate from propofol alpha on the *envelope's own
+  rhythm*, not on peak frequency or amplitude: the share of envelope variance at
+  0.08–0.5 Hz is 0.58 on dexmedetomidine against 0.38–0.41 on the others. The
+  model's own detector fires on 60–69% of dexmedetomidine epochs (4 seeds) and 0
+  of 2000 propofol epochs.
+- [hand-set] Every threshold in the `T` table (alpha share 0.10, alpha
+  prominence 14 dB, spindle 11.5 Hz and pulsing 0.42, theta share 0.1 and
+  prominence 4 dB, fast share 0.03, slow share 0.3, muscle ratio 8) was set by
+  running the simulator's own states and looking at where the two populations
+  sit. Not fitted, not published, and Steve has not reviewed them.
+- [measured] A real bug this surfaced: `simulation.js` passed `flat || artifact`
+  as one flag, so Bursts fired on rejected blink epochs. Awake false marks went
+  from 15, 6 and 11 per 497 epochs to 0 across three seeds once a burst required
+  a flat epoch that was *not* rejected. A blink is not a flat stretch.
+
+**Decision.** Detect from the samples. Labels default off, with per-pattern
+switches and a quiz mode, and row flags only on the alpha and theta rows (none
+for fast activity, which spreads across beta, gamma and muscle, or for bursts,
+which gate every row), plus a line saying the rows are the recipe, not what a
+monitor gives you.
+
+**What would change it.** Steve's review of the thresholds, which is still open.
+They are the most likely place for a label to be confidently wrong.
+
+**Residual risk.** The thresholds are tuned to *this simulator's* populations,
+so the detector's agreement with the drug model is not evidence that the same
+thresholds would work on a real recording.
+
+---
+
+## D-15 The 140 µV artifact threshold is hand-set
+
+**Status** settled, hand-set · **Decided** ours, 2026-12-25 · **Lives in**
+`src/metrics.js` (`ARTIFACT_UV`), painted in `src/ui/monitor.js`
+
+**Question.** Where should epoch rejection sit, and what should the resident see
+when it fires?
+
+**Evidence.**
+
+- [hand-set] 140 µV on any channel. Chosen to sit above large slow waves and
+  below blinks. Not a published Masimo number.
+- [measured] It separates the populations cleanly in this model: awake blink
+  peaks reach 204 µV and emergence 251, while induction, surgical and suppression
+  stay under about 70 µV. Almost every rejected epoch is the blink generator.
+- [measured] While an epoch is rejected the index holds its last value, the
+  spectral edge breaks, ARTF% counts it, and pattern markers are off for that
+  epoch — which is the teaching point, and is why the white columns needed an
+  explainer in the UI.
+
+**Decision.** Keep 140 µV and explain the white columns rather than hide them.
+
+**What would change it.** A published rejection threshold for the SedLine, or
+any real recording to check the separation against.
+
+**Residual risk.** The clean separation is a property of the generator's blink
+amplitudes, which are themselves hand-set. On a real trace, EMG and electrode
+pops would land in between.
+
+---
+
+## D-16 KNOWN FAILURE: adjunct ketamine barely moves the index on dexmedetomidine
+
+**Status** open, deliberately left · **Lives in** `src/pharmacodynamics.js`
+(`gabaWeights`), Teaching guide known-failures list
+
+Ketamine added to a volatile or to propofol now raises the index correctly
+(D-05), but added on top of dexmedetomidine it moves it from 17.9 to 18.7 in the
+90-year-old three-drug case [measured]. The attenuation rule applies only to the
+GABAergic pattern, and dexmedetomidine's effect-site exposure is handled outside
+`gabaWeights` — which is mechanistically right, since dexmedetomidine is an
+alpha-2 agonist, not a GABAergic.
+
+Nobody has measured ketamine added to dexmedetomidine [published: nothing
+found]. Extending the attenuation to it would be inventing an interaction. Left
+as it is, and stated in the known-failures list. What would change it: any study
+of that pair.
+
+**Residual risk.** This is exactly the drug combination the project's motivating
+case uses (90-year-old, sevoflurane, ketamine, dexmedetomidine), so the thinnest
+part of the model is the part the headline case depends on.
+
+---
+
+## D-17 OPEN: peak-max versus trough-max alpha, and a premise the papers did not support
+
+**Status** open; plan with Steve, no code · **Lives in** nothing yet;
+measurement in `/channel_private/alpha-phase.md`, mock-up in
+`/mnt/project-files/alpha-phase/crest-vs-trough-mockup.png`
+
+**Question.** Should the simulator produce phase-amplitude coupling between the
+slow wave and the alpha envelope, and is "peak-max versus trough-max separates
+the healthy from the vulnerable brain" a teachable claim?
+
+**Evidence.**
+
+- [measured] The simulator makes **neither** pattern: every band is independent
+  in `src/generator.js`. Signed coupling 0.00–0.01 (sd 0.07–0.10) across three
+  states, three drug cases and emergence, 20 seeds × 60 s.
+- [measured, prototype] Alpha gain `1 + d·tanh(slow/rms)`, rescaled to the same
+  alpha RMS, with d = 0.7 gives +0.47 / −0.44. Eight-second views read the right
+  way in 167 of 180, wrong in 0, too weak to call in 13. Crest and trough spectra
+  match within 0.5 dB in every 1 Hz bin over 20 runs, so the "invisible on the
+  spectrum" teaching point holds.
+- [published, abstracts only] **The premise is not supported.** Purdon 2013 PNAS
+  (10.1073/pnas.1221180110) describes peak-max in profound propofol
+  unconsciousness and trough-max going in and out: it is about *depth*.
+  Gutierrez 2021 *Anesth Analg* (10.1213/ANE.0000000000005262, MoCA < 26 n = 12
+  vs n = 23) found low-cognition patients had **stronger** peak-max at the same
+  age-adjusted MAC, read by the authors as relative overdose. Li 2024
+  (10.1088/1361-6579/ad46e0, desflurane, n = 41) found the pattern less
+  pronounced with age.
+
+**Where it stands.** A plan card is with Steve and no code has been written. If
+it is built, it should be taught as a depth and transition signature, off by
+default, not as a vulnerability marker.
+
+**Residual risk.** This is the one place where the evidence contradicted the
+teaching point we started from, rather than the model. If it gets built on the
+original premise it will teach something the literature does not say.
+
+---
+
+## D-18 Three volatiles, one table
+
+**Status** settled · **Decided** ours, 2026-12-25, PR 2 · **Lives in**
+`src/drug-parameters.js`
+
+Isoflurane and desflurane are modelled as sevoflurane with different wash-in
+speeds and their own MAC-40 values (1.17% and 6.6%, taken as given [opinion]).
+
+[published, abstract read] Akeju 2016 *Clin Neurophysiol* (GABAA, n = 10 and 9)
+found isoflurane and desflurane both produce large slow oscillations with
+coherent frontal alpha and theta, so grouping them is justified at the level of
+the pattern. The small numeric differences between the three are not sourced,
+so inventing them would be worse than sharing one table.
+
+**What would change it.** Band power for isoflurane or desflurane against a
+common baseline at matched aaMAC.
+
+**Residual risk.** The simulator cannot teach anything about choosing between
+the volatiles on EEG grounds, and should not be used to.
+
+---
+
+## D-19 Drug effects are summed in log power, which has nothing behind it
+
+**Status** settled by necessity · **Decided** ours, 2026-12-25, PR 2 ·
+**Lives in** `src/pharmacodynamics.js`, `docs/pharmacodynamics.md` "Combined
+drugs: read this before trusting the 90-year-old case"
+
+**Question.** How should two or three agents combine?
+
+**Evidence.**
+
+- [published] MAC additivity for the GABAergic hypnotics (propofol and the
+  volatiles summed in `ce`, sharing one blended band profile) is standard
+  clinical pharmacology.
+- [published, abstract read] Akeju 2016's GABAA arm measures the *direction* of
+  one interaction only: ketamine attenuating the GABAergic slow / theta / alpha
+  pattern. Its size is not measured, hence ×0.45 [assumption].
+- [published: nothing found] Nothing this module draws on covers
+  dexmedetomidine with a volatile, ketamine with dexmedetomidine, or all three
+  together — which is the project's motivating case.
+- [assumption] Everything else is summed in dB of power, which is a modelling
+  convenience with no evidence behind it. Also assumed: that ketamine relieves
+  burst suppression (×0.5 at full effect) and that a noxious stimulus does. Both
+  are mechanistically reasonable and clinically familiar; neither is quantified.
+
+**Options.** (1) Refuse to model combinations, which removes the case the whole
+project was asked for. (2) Sum in log power and say so. (3) Invent interaction
+terms per pair.
+
+**Decision.** Option 2, with the docs saying it in those words, and the Teaching
+guide framing the combined case as "here is what the three signatures would look
+like if they simply added, and here is the one place we know they do not".
+
+**Residual risk.** The headline teaching case is a plausible composition of three
+separately measured signatures, not a reproduction of any recording. That
+sentence should survive every future edit of the guide.
+
+---
+
+## D-20 OPEN: what nobody has reviewed yet
+
+Listed so they are not mistaken for settled.
+
+- **The preset states.** `src/states.js` amplitudes, state timings and ramp
+  durations are hand-set for a middle-aged adult and have never had Steve's
+  clinical review. Everything else is anchored to them: `AWAKE_BASELINE` equals
+  the AWAKE preset, and the age reference is 50 to match.
+- **The index constants** (D-04) and the **pattern-marker thresholds** (D-14),
+  both hand-set.
+- **The 90-year-old case** as a clinical picture, as opposed to its individual
+  parameters.
+- **Event sizes.** Every stimulus and EMG value in the events table is opinion or
+  assumption. There is no trial giving band amplitudes before and after skin
+  incision at fixed depth. The one quantitative anchor, Ebensperger 2025 BJA
+  (n = 14,770, abstract only), says arousal episodes become more frequent and
+  longer with age, which supports the direction and nothing about size.
+- **Context-sensitivity.** One effect compartment per drug: an hour of propofol
+  washes out as fast as five minutes of it. Wrong for any long case.
+- **Not modelled at all:** hypothermia, hypotension, hypoglycaemia, cerebral
+  ischaemia, seizure, nitrous oxide's band effects (all assumptions), sex, ASA,
+  comorbidity, and weight beyond per-kilogram dosing.
