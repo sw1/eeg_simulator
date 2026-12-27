@@ -8,11 +8,11 @@ import { FS } from '../src/generator.js';
 import { Simulation } from '../src/simulation.js';
 import { createPharmacodynamics } from '../src/pharmacodynamics.js';
 import {
-  RIDE, VIEW_N, cleanExample, findArtifacts, findFlats, findSpindles, propofolExample, rhythm, rideExamples,
-  slowWaveExample, snapshot,
+  RIDE, VIEW_N, WAVES, cleanExample, findArtifacts, findFlats, findSpindles, propofolExample, rhythm, rideExamples,
+  rebuild, slowWaveExample, snapshot, wavesViews,
 } from '../src/closeup.js';
 import { ARTIFACT_UV } from '../src/metrics.js';
-import { bandPower } from '../src/spectrum.js';
+import { bandPower, psd } from '../src/spectrum.js';
 import { StateSource } from '../src/states.js';
 
 /** dexmedetomidine held at steady state, with the true spindle times */
@@ -230,4 +230,44 @@ test('one crossing in several pieces is one artifact, and the cutoff itself is n
     { from: 3 * FS, to: 3 * FS + 21, peak: 200, ch: 1 },
     { from: 6 * FS, to: 6 * FS + 1, peak: 160, ch: 1 },
   ]);
+});
+
+test('the waves add up to the trace, and a gain changes only its own wave', () => {
+  for (const key of ['awake', 'surgical', 'burst']) {
+    const { sim } = preset(key, 5);
+    for (const ch of [0, 3]) {
+      const { x, parts } = snapshot(sim, ch);
+      assert.equal(parts.length, WAVES.length);
+      for (const from of [0, 1234, x.length - VIEW_N]) {
+        const all = rebuild(parts, WAVES.map(() => 1), from);
+        const more = rebuild(parts, WAVES.map((w) => (w === 'delta' ? 2 : 1)), from);
+        const none = rebuild(parts, WAVES.map(() => 0), from);
+        for (let i = 0; i < VIEW_N; i++) {
+          assert.ok(Math.abs(all[i] - x[from + i]) < 1e-4, `${key} ${ch} ${i}`);
+          assert.ok(Math.abs(more[i] - all[i] - parts[WAVES.indexOf('delta')][from + i]) < 1e-9);
+          assert.equal(none[i], 0);
+        }
+      }
+    }
+  }
+});
+
+test('more delta raises delta power and leaves the faster bands alone', () => {
+  const { x, parts } = snapshot(preset('surgical', 5).sim, 0);
+  const from = x.length - VIEW_N;
+  const gain = (key, by) => psd(rebuild(parts, WAVES.map((w) => (w === key ? by : 1)), from), FS, 5);
+  const db = (spec, lo, hi) => 10 * Math.log10(bandPower(spec, lo, hi) / bandPower(gain('delta', 1), lo, hi));
+  assert.ok(db(gain('delta', 2), 1, 4) > 4);
+  assert.ok(Math.abs(db(gain('delta', 2), 9, 30)) < 0.5);
+  assert.ok(db(gain('alpha', 0), 9, 12) < -6);
+});
+
+test('opening the waves keeps the stretch that was on show', () => {
+  const n = 60 * FS;
+  assert.equal(wavesViews(n).views[wavesViews(n).open], n - VIEW_N);
+  const kept = wavesViews(n, 4321);
+  assert.equal(kept.views[kept.open], 4321);
+  assert.deepEqual(kept.views, [...kept.views].sort((a, b) => a - b));
+  const step = wavesViews(n, n - VIEW_N);
+  assert.equal(new Set(step.views).size, step.views.length);
 });

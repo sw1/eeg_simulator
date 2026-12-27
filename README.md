@@ -48,6 +48,9 @@ JavaScript modules from `file://`. Any static host, such as GitHub Pages, does.
 - The same close-up puts a blink beside a clean stretch of the same case, with the
   index and spectral edge shown at the time. A blink holds the index and blanks
   the spectral edge until it has left the 4 s analysis window.
+- Its Waves view takes the frozen stretch apart: switch each wave off or change its
+  amount, and see the trace and spectrum that are left over the originals. The split
+  is exact because the simulator keeps each wave it adds, which no monitor can do.
 - Markers for the patterns worth teaching: spindles, a steady alpha, a theta
   hump, fast activity and bursts. They are detected from the drawn signal by
   `src/features.js`, never read from the patient state, so they can be wrong
