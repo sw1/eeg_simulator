@@ -127,6 +127,17 @@ export const GUIDE = [
     ],
   },
   {
+    id: 'alpha-timing',
+    title: 'Crest or trough: what the spectrum cannot show',
+    blocks: [
+      { p: 'A spectrum says how much alpha there is, not when it comes. Alpha can be largest on the crests of the slow wave, called **peak-max**, or in its troughs, called **trough-max**. The two give the same spectrum and the same spectrogram, so the trace is the only place to see the difference.' },
+      { p: 'In 10 volunteers given propofol slowly, alpha was largest on the crests during profound unconsciousness and in the troughs on the way in and out, and the trough pattern predicted recovery of consciousness (Purdon 2013). So the pattern is about **depth**.' },
+      { p: 'It is not a test for a vulnerable brain. In 35 older patients, the 12 with low cognitive scores had a *stronger* crest pattern at the same age-adjusted MAC (Gutiérrez 2021). The authors suggest those patients were relatively overdosed, which is again a reading of depth. It is one small retrospective study.' },
+      { p: 'To try it, choose Surgical depth, press Keep this curve to compare, and set **Alpha largest on** to Crests, then Troughs. The spectrum stays on the dashed line, apart from its usual wobble. Then press Skip 1 min and open the Close-up.' },
+      { note: 'Which way up is a crest depends on the reference electrode and on how a monitor draws polarity, so do not carry the rule to a real screen without checking both. The strength of the pattern here is a setting, chosen to be visible.' },
+    ],
+  },
+  {
     id: 'states',
     title: 'From awake to emergence',
     blocks: [
@@ -289,6 +300,7 @@ export const GUIDE = [
         list: [
           '**Suppression lasts too long.** A couple of minutes after an induction bolus, 166 s in the recorded run, against a measured median of 48 s. Structural, and described under burst suppression above.',
           '**The dexmedetomidine spindle is deliberately drawn too big.** The source figures imply a spindle about 12 dB below propofol alpha, which would be invisible on both the trace and the spectrogram, so the amplitude here follows the published spectrograms instead and is an exaggeration of roughly that size. What is faithful to the paper is the frequency and the waxing and waning rhythm, which is what tells a spindle from a steady alpha; the height is not. Discussed under drug signatures.',
+          '**Alpha does not follow the slow wave by itself.** In volunteers given propofol the size of the alpha tracks the slow wave, and where it is largest changes with depth. No drug or state here does that: only the switch in the wave panel does, at a strength set by hand.',
           '**Combined drugs are added in log power.** A convenience with no evidence behind it, and the three-drug case rests entirely on it.',
           '**An adjunct ketamine dose moves the index the right way only against a GABAergic anaesthetic.** On top of a volatile or propofol it now raises the index, as it should. On top of dexmedetomidine it barely moves, because the attenuation applies to the GABAergic pattern alone and nobody has measured that pair.',
           '**The transient ketamine gamma burst pattern is missing.** The simulator jumps straight to the steadier beta and gamma picture that follows it.',
@@ -314,6 +326,8 @@ export const GUIDE = [
           'Akeju O et al. Dexmedetomidine promotes biomimetic non-rapid eye movement stage 3 sleep in humans: a pilot study. *Clin Neurophysiol* 2018;129:69-78. 10 volunteers. Abstract only. Behind treating the dexmedetomidine pattern as sleep-like. [doi](https://doi.org/10.1016/j.clinph.2017.10.005)',
           'Morisson L et al. Postinduction burst suppression and preoperative electroencephalogram markers of a vulnerable brain phenotype in elderly surgical patients. *Anesth Analg* 2026, publish ahead of print. n = 239 aged 70 and over, post hoc analysis of a randomised trial. **Full text read.** Exploratory: no power calculation, no multiplicity correction, no external validation. Source of the suppression depth, duration and prevalence figures, and of the sensitivity axis. [doi](https://doi.org/10.1213/ANE.0000000000008494)',
           'Purdon PL et al. The ageing brain: age-dependent changes in the electroencephalogram during propofol and sevoflurane general anaesthesia. *Br J Anaesth* 2015;115(Suppl 1):i46-57. n = 155 aged 18-90. Abstract only; PubMed Central serves no full text. Source of the two- to three-fold amplitude fall with age. [doi](https://doi.org/10.1093/bja/aev213)',
+          'Purdon PL et al. Electroencephalogram signatures of loss and recovery of consciousness from propofol. *Proc Natl Acad Sci U S A* 2013;110:E1142-51. n = 10 volunteers. Abstract read. Source of alpha on the crests when deep and in the troughs at the transitions. [doi](https://doi.org/10.1073/pnas.1221180110)',
+          'Gutiérrez RG et al. Association between lower preoperative cognition with intraoperative electroencephalographic features consistent with deep states of anesthesia in older patients. *Anesth Analg* 2021;133:205-14. n = 35, retrospective. Abstract read. Behind not teaching the crest pattern as a sign of a healthy brain. [doi](https://doi.org/10.1213/ANE.0000000000005262)',
           'Schwerin S et al. Impact of age on the occurrence of processed electroencephalographic burst suppression. *Anesth Analg* 2024;139:1027-37. n = 38,628, single centre, retrospective. Abstract read. Source for suppression arriving near 1.0 age-adjusted MAC in the elderly. [doi](https://doi.org/10.1213/ANE.0000000000007143)',
           'Olofsen E, Sleigh JW, Dahan A. The influence of remifentanil on the dynamic relationship between sevoflurane and surrogate anesthetic effect measures derived from the EEG. *Anesthesiology* 2002;96:555-64. n = 36. Abstract read. Source of the sevoflurane effect-site half-life, and of remifentanil moving the spectral edge without moving a BIS-derived measure. [doi](https://doi.org/10.1097/00000542-200203000-00009)',
           'Sebel PS et al. Effects of high-dose fentanyl anesthesia on the electroencephalogram. *Anesthesiology* 1981;55:203-11. n = 39 cardiac surgical patients, fentanyl 30-70 µg/kg. Abstract read. Source of the high-dose opioid slow delta, and of nitrous oxide not changing it. [doi](https://doi.org/10.1097/00000542-198109000-00004)',

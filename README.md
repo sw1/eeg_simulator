@@ -42,6 +42,9 @@ JavaScript modules from `file://`. Any static host, such as GitHub Pages, does.
   literature, with references. Its "Show me" buttons load a matching case into
   the Simulator tab. The simulation waits while either tab is open.
 - A live power spectrum, with a curve you can keep for comparison.
+- A switch that makes alpha largest on the crests or in the troughs of the slow
+  wave, off by default. The trace changes and the spectrum does not. The frozen
+  close-up shows both patterns side by side.
 - Markers for the patterns worth teaching: spindles, a steady alpha, a theta
   hump, fast activity and bursts. They are detected from the drawn signal by
   `src/features.js`, never read from the patient state, so they can be wrong

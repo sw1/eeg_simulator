@@ -641,11 +641,18 @@ suggests, because there is less signal to move.
 - One effect compartment per drug, fed by a single exponential. There is no
   context-sensitive accumulation: an hour of propofol washes out as fast as five
   minutes of it.
-- No phase-amplitude coupling. Purdon 2013 PNAS (n = 10 volunteers, abstract
+- No drug sets the phase-amplitude coupling. Purdon 2013 PNAS (n = 10 volunteers, abstract
   read) showed that the relationship between the slow-wave phase and the alpha
   amplitude *reverses* between deep unconsciousness and the transitions in and
   out of it, and that the transitional pattern predicted recovery of
   consciousness. That is a real emergence signature this module does not produce.
+  The generator can make both patterns through `coupling` (0 by default), which
+  only the switch in the wave panel and the close-up examples set. Its strength
+  is hand-set. The pattern tracks depth, and is not a marker of a vulnerable
+  brain by itself: in Gutiérrez 2021 (retrospective, n = 35 older patients,
+  abstract read, [10.1213/ANE.0000000000005262](https://doi.org/10.1213/ANE.0000000000005262))
+  the 12 with low cognitive scores had a *stronger* peak-max pattern at the same
+  age-adjusted MAC, which the authors read as a possible relative overdose.
 - No gamma burst state for ketamine, as above.
 - No hypothermia, hypotension, hypoglycaemia, cerebral ischaemia or seizure,
   all of which change the intraoperative EEG and some of which cause burst
