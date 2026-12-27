@@ -90,6 +90,23 @@ export const INSTRUCTIONS = [
   ])}`,
   },
   {
+    title: 'Close-up of a frozen trace',
+    html: `
+      <p>Press <b>Close-up</b> beside <b>Pause</b>. The clock stops, and eight seconds of
+        the channel chosen in the wave panel open above the wave rows, next to a
+        ready-made propofol example drawn at the same scale.</p>
+      ${table(['Part', 'What it does'], [
+    ['Top trace', 'The signal as the monitor has it, enlarged.'],
+    ['Bottom trace', 'The same eight seconds with only about 9 to 15 Hz kept, and an outline of how its size rises and falls.'],
+    ['Shading', 'Where a spindle was found. Like the markers, this is measured from the signal, so it can miss one or be wrong.'],
+    ['Back, Forward', 'Step through the spindles found in the last minute, which is as far back as the app keeps the trace. It opens on the largest. With no spindles, they step four seconds at a time.'],
+    ['Show the names', 'Appears when <b>Quiz</b> is checked, which hides the names and the shading until you press it.'],
+  ])}
+      <p>Press <b>Close-up</b> again to close it and carry on. <b>Resume</b> closes it
+        too. To see spindles, press <b>Load the dexmedetomidine case</b> in the Teaching
+        guide first.</p>`,
+  },
+  {
     title: 'Power spectrum, and comparing two',
     html: `
       <p>The spectrum under the rows is measured from the sum, with each band in the
