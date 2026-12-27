@@ -236,6 +236,13 @@ $('closeup-open').addEventListener('click', () => {
   setPaused(closeup.open || pausedBefore);
 });
 
+// with the close-up open, the spectrogram picks the minute it shows
+$('dsa').addEventListener('click', (event) => {
+  if (!closeup.open) return;
+  const t = monitor.timeAt(event.clientX - $('dsa').getBoundingClientRect().left);
+  if (t !== null) closeup.lookAt(t);
+});
+
 function chipUnder(event) {
   const box = $('eeg').getBoundingClientRect();
   return monitor.chipAt(event.clientX - box.left, event.clientY - box.top);
@@ -299,9 +306,10 @@ function frame(now) {
     $('clock').textContent = clockText(sim.t);
     lastSync = now;
   }
+  closeup.draw(waves.channel);
+  monitor.look = closeup.span;
   monitor.draw(cursor);
   waves.draw(cursor);
-  closeup.draw(waves.channel);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

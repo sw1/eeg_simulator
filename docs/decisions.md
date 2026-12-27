@@ -1018,9 +1018,45 @@ do this.
 
 **What would change it.** Wanting a much longer scrollback. Then the honest trade
 is storing components for a shorter window than the raw trace, rather than
-filtering.
+filtering. (Ten minutes turned out not to need that trade: see D-23.)
 
 **Residual risk.** The switches change only the frozen picture, so the index does
 not respond to them and a resident could reasonably expect it to. This is the
 inverse of the live band sliders, which *are* fully coupled to the monitor and do
 move the index. Worth saying out loud when teaching with both.
+
+---
+
+## D-23 The close-up looks back ten minutes, one minute at a time
+
+**Status** settled · **Decided** Steve, 2026-12-27, approved the cap, the
+one-minute view and the spectrogram tap; keeping the examples at 60 s is ours ·
+**Lives in** `src/simulation.js` (`KEEP_S`), `src/closeup.js` (`snapshot`,
+`minuteEnd`), `src/ui/closeup.js`
+
+**Question.** How much signal to keep, so that a resident can compare the trace
+before and after a drug comes on, without slowing the app on a phone?
+
+**Evidence.** All in headless Chromium; the phone is an emulated screen with the
+processor slowed fourfold, not a real phone or Safari.
+
+- [measured] Page memory is 7 MB with 1 minute kept, 17 MB with 5 and 29 MB with
+  10. Script time per frame does not change: about 0.7 ms on desktop and 3 ms on
+  the phone, of 16.7 ms available.
+- [measured] Analyzing all ten minutes at once takes about 0.1 s on desktop and
+  0.4 s on the phone, against 0.03 s on the phone for one minute.
+- [measured] The ready-made examples each run their own simulation. Left to keep
+  ten minutes too, they take the page to 103 MB; at 60 s it is 38 MB.
+
+**Options.** (1) Five minutes. (2) Ten, for the trace and its separate waves.
+(3) Ten for the trace and fewer for the waves, which would make the Waves view
+fail on older minutes. (4) No cap, which grows for as long as the case runs.
+
+**Decision.** Option 2. Ten minutes is the spectrogram's default width, so
+whatever is on it can be opened. The minute in view moves; it does not grow.
+
+**What would change it.** A real phone that struggles with it.
+
+**Residual risk.** With the spectrogram zoomed out past ten minutes, a tap on
+older signal opens the oldest minute kept instead. The white box and the line
+beside the buttons say so, but a resident could miss it.

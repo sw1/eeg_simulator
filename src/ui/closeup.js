@@ -5,8 +5,8 @@
 // spectra. waves has no comparison: it takes the case's own stretch apart.
 import { FS, CHANNELS } from '../generator.js';
 import {
-  VIEW_N, VIEW_S, WAVES, cleanExample, rebuild, snapshot, propofolExample, rideExamples,
-  slowWaveExample, wavesViews,
+  MINUTE_N, VIEW_N, VIEW_S, WAVES, cleanExample, minuteEnd, nearestView, rebuild, snapshot,
+  propofolExample, rideExamples, slowWaveExample, wavesViews,
 } from '../closeup.js';
 import { FEATURES } from '../features.js';
 import { ARTIFACT_UV, EPOCH_S, FLAT_UV } from '../metrics.js';
@@ -73,10 +73,17 @@ export class Closeup {
     this.drawn = '';
     $('closeup-back').addEventListener('click', () => this.#step(-1));
     $('closeup-on').addEventListener('click', () => this.#step(1));
+    $('closeup-earlier').addEventListener('click', () => this.#move(this.end - MINUTE_N));
+    $('closeup-later').addEventListener('click', () => this.#move(this.end + MINUTE_N));
     $('closeup-names').addEventListener('click', () => labels.revealed.add('closeup'));
     this.#buildWaves();
     this.kindButtons = [...$('closeup-kinds').children];
-    for (const b of this.kindButtons) b.addEventListener('click', () => this.#choose(b.dataset.kind));
+    for (const b of this.kindButtons) {
+      b.addEventListener('click', () => {
+        this.picked = b.dataset.kind;
+        this.#choose(b.dataset.kind);
+      });
+    }
   }
 
   /** a switch, a trace and an amount for each wave of the frozen stretch */
@@ -114,9 +121,31 @@ export class Closeup {
     this.open = open;
     this.shot = null;
     this.kind = null;
+    this.picked = null; // the pattern chosen by hand, kept from minute to minute
+    this.n = this.sim.n;
+    this.end = this.n;
+    this.aim = null; // sample to open on, when one was tapped
     this.#resetWaves();
     $('closeup').hidden = !open;
     $('closeup-open').setAttribute('aria-pressed', String(open));
+  }
+
+  /** look at the minute ending at sample `end`, or the nearest one kept */
+  #move(end) {
+    this.end = minuteEnd(this.sim, end);
+    this.shot = null;
+  }
+
+  /** open on case time t, with its minute around it */
+  lookAt(t) {
+    this.aim = t * FS;
+    this.#move(this.aim + MINUTE_N / 2);
+  }
+
+  /** the minute on show, in seconds of case time, or null when closed */
+  get span() {
+    if (!this.open) return null;
+    return { from: Math.max(this.sim.oldest, this.end - MINUTE_N) / FS, to: this.end / FS };
   }
 
   /** what is on show: 'burst', 'spindle', 'ride', 'artifact' or 'waves' */
@@ -141,6 +170,7 @@ export class Closeup {
   /** the line under the heading, once names may be shown */
   #caption() {
     const { shot, i, sim } = this;
+    const minute = this.end === sim.n ? 'the last minute' : 'this minute';
     const stretch = `Stretch ${i + 1} of ${this.#steps().views.length}`;
     if (this.kind === 'waves') {
       const changed = this.rows.flatMap(({ label }, k) => (!this.on[k] ? `${label} off`
@@ -150,48 +180,59 @@ export class Closeup {
     }
     if (this.kind === 'spindle') {
       const found = shot.spindles.length;
-      return found ? `Spindle ${i + 1} of ${found} in the last minute`
-        : `No spindles found in the last minute. ${stretch}`;
+      return found ? `Spindle ${i + 1} of ${found} in ${minute}`
+        : `No spindles found in ${minute}. ${stretch}`;
     }
     if (this.kind === 'ride') {
       const off = sim.muted.has('slow') || sim.muted.has('alpha')
         ? ' A wave it needs is switched off by hand.' : '';
       const found = PATTERNS[shot.ride.pattern]
         ?? 'No clear pattern: the size of the alpha does not follow the slow wave';
-      return `${found}, over the last minute. ${stretch}.${off}`;
+      return `${found}, over ${minute}. ${stretch}.${off}`;
     }
     if (this.kind === 'artifact') {
       const { found } = shot.artifacts;
       const { peak, ch } = found[i];
-      return `Artifact ${i + 1} of ${found.length} in the last minute, reaching ${Math.round(peak)} µV on ${CHANNELS[ch]}`;
+      return `Artifact ${i + 1} of ${found.length} in ${minute}, reaching ${Math.round(peak)} µV on ${CHANNELS[ch]}`;
     }
     const { onsets } = shot.bursts;
     // a trace missing its waves looks flat, and samples alone cannot tell why
     const muted = sim.muted.size ? ' Waves are switched off by hand, so flat may not mean suppressed.' : '';
-    if (!onsets.length) return `Flat, with no burst after it in the last minute. ${stretch}.${muted}`;
+    if (!onsets.length) return `Flat, with no burst after it in ${minute}. ${stretch}.${muted}`;
     const { from, to } = onsets[i];
     const long = `${from === 0 ? 'at least ' : ''}${((to - from) / FS).toFixed(1)} s`;
-    return `Burst ${i + 1} of ${onsets.length} in the last minute, after ${long} flat.${muted}`;
+    return `Burst ${i + 1} of ${onsets.length} in ${minute}, after ${long} flat.${muted}`;
   }
 
   draw(channel) {
     if (!this.open) return;
     const { sim } = this;
-    // Skip 1 min and Jump work while paused, so the minute can change
     const hide = this.labels.quiz && !this.labels.revealed.has('closeup');
+    if (this.n !== sim.n) {
+      // Skip 1 min and Jump work while paused: back to the newest minute
+      this.picked = null;
+      this.end = sim.n;
+      this.aim = null;
+    }
     if (!this.shot || this.n !== sim.n || this.channel !== channel || (hide && this.kind === 'waves')) {
       // another channel or minute keeps the waves open, and the same stretch if
       // time has not moved. a quiz does not: the switches name the answer
       const stay = this.kind === 'waves' && !hide;
-      const at = stay && this.n === sim.n ? this.waves.views[this.i] : null;
-      this.shot = snapshot(sim, channel);
+      const at = stay && this.shot && this.n === sim.n ? this.waves.views[this.i] : null;
+      this.shot = snapshot(sim, channel, this.end);
       const { bursts, ride, spindles, artifacts } = this.shot;
-      this.#choose(bursts ? 'burst' : ride.pattern ? 'ride'
+      const kept = { burst: bursts, artifact: artifacts, ride, spindle: spindles }[this.picked];
+      this.#choose(kept && !hide ? this.picked : bursts ? 'burst' : ride.pattern ? 'ride'
         : artifacts && !spindles.length ? 'artifact' : 'spindle');
       if (stay) {
         this.kind = 'waves';
         this.waves = wavesViews(this.shot.x.length, at);
         this.i = this.waves.open;
+      }
+      if (this.aim !== null) {
+        const first = this.end - this.shot.x.length;
+        this.i = nearestView(this.#steps().views, this.aim - first);
+        this.aim = null;
       }
       this.n = sim.n;
       this.channel = channel;
@@ -206,7 +247,7 @@ export class Closeup {
     const example = waves ? null : ride ? this.pair.crest : burst ? (this.slowWaves ??= slowWaveExample())
       : !artifact ? (this.propofol ??= propofolExample())
         : clean === null ? (this.clean ??= cleanExample()) : { ...this.shot, from: clean };
-    const key = [this.kind, this.i, hide, this.sim.muted.size, $('closeup').clientWidth, window.devicePixelRatio,
+    const key = [this.kind, this.i, hide, this.sim.muted.size, this.end, $('closeup').clientWidth, window.devicePixelRatio,
       this.gains, this.on].join('|');
     if (key === this.drawn) return;
     this.drawn = key;
@@ -223,6 +264,15 @@ export class Closeup {
           : !artifact ? 'Propofol alone, age 50'
             : clean === null ? 'Example: awake, no blinks' : `Clean, same case, ${when(shot.t0 + clean / FS)}`;
     $('closeup-where').textContent = hide ? `Stretch ${i + 1} of ${views.length}` : this.#caption();
+    const { from: t, to } = this.span;
+    const first = this.end - MINUTE_N <= sim.oldest;
+    const newest = this.end === sim.n;
+    const back = Math.round((sim.n - this.end) / MINUTE_N);
+    $('closeup-minute').textContent = `${clockText(t)} to ${clockText(to)}, ${newest ? 'the newest minute'
+      : first ? 'as far back as the trace goes'
+        : back ? `about ${back} min back` : 'under a minute back'}`;
+    $('closeup-earlier').disabled = first;
+    $('closeup-later').disabled = newest;
     $('closeup-back').disabled = i === 0;
     $('closeup-on').disabled = i === views.length - 1;
     $('closeup-names').hidden = !hide;

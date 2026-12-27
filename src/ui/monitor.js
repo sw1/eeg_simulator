@@ -44,6 +44,7 @@ export class Monitor {
     this.labels = { on: false, quiz: false, show: new Set(), revealed: new Set() };
     this.chips = []; // hit boxes for the chips drawn on the sweep
     this.off = [document.createElement('canvas'), document.createElement('canvas')];
+    this.look = null; // the minute the close-up shows, { from, to } in case time
     this.drawn = '';
   }
 
@@ -55,6 +56,7 @@ export class Monitor {
     const l = this.labels;
     const key = [this.sim.epochCount, this.sim.epochs.at(-1)?.t, JSON.stringify(s),
       l.on, l.quiz, [...l.show].join(','), [...l.revealed].join(','),
+      this.look?.from, this.look?.to,
       $('dsa').clientWidth, dpr].join('|');
     if (key === this.drawn) return;
     this.drawn = key;
@@ -69,6 +71,15 @@ export class Monitor {
     const cols = Math.round((this.settings.windowMin * 60) / EPOCH_S);
     const epochs = this.sim.epochs.slice(-cols);
     return { cols, epochs, first: cols - epochs.length };
+  }
+
+  /** case time under a point on the spectrogram canvas, or null */
+  timeAt(px) {
+    const plotW = $('dsa').clientWidth - PAD_L - PAD_R;
+    const { cols } = this.#visible();
+    const now = this.sim.epochs.at(-1)?.t;
+    const t = now - (1 - (px - PAD_L) / plotW) * cols * EPOCH_S;
+    return px >= PAD_L && px <= PAD_L + plotW && t >= 0 ? t : null;
   }
 
   #lane(g, { cols, epochs, first }, top, plotW) {
@@ -387,6 +398,19 @@ export class Monitor {
       if (t < 0) break;
       g.textAlign = k === 0 ? 'right' : 'center';
       g.fillText(clockText(t), PAD_L + plotW * (1 - k / 4), sideH + 51);
+    }
+
+    if (this.look) {
+      const at = (t) => PAD_L + plotW * Math.max(0, Math.min(1, 1 - (now - t) / (cols * EPOCH_S)));
+      const [from, to] = [at(this.look.from), at(this.look.to)];
+      if (to > from) {
+        // dark under white, so it shows on any color and on white columns
+        for (const [stroke, width] of [['#000', 5], ['#fff', 2]]) {
+          g.strokeStyle = stroke;
+          g.lineWidth = width;
+          for (const top of [0, sideH + 58]) g.strokeRect(from, top + 2.5, to - from, sideH - 5);
+        }
+      }
     }
 
     // color bar
