@@ -102,3 +102,26 @@ test('spindle setting makes alpha intermittent', () => {
   };
   assert.ok(spread(1) < 0.2 * spread(0));
 });
+
+test('coupling moves alpha onto the crests or troughs and keeps its size', () => {
+  const make = (coupling) => {
+    const params = { ...only('alpha', 8), coupling };
+    params.bands.slow = { amp: 14 };
+    const { comps } = new EegGenerator({ seed: 4 }).step(params, 300 * FS);
+    return { slow: comps[COMPONENTS.indexOf('slow')][0], alpha: comps[COMPONENTS.indexOf('alpha')][0] };
+  };
+  const split = ({ slow, alpha }) => {
+    const part = (keep) => rms(alpha.filter((_, i) => keep(slow[i])));
+    return part((v) => v > 0) / part((v) => v < 0);
+  };
+  const off = make(0);
+  const crest = make(0.8);
+  const trough = make(-0.8);
+  assert.ok(Math.abs(split(off) - 1) < 0.15, `off ${split(off)}`);
+  assert.ok(split(crest) > 2, `crest ${split(crest)}`);
+  assert.ok(split(trough) < 0.5, `trough ${split(trough)}`);
+  assert.deepEqual(crest.slow, off.slow);
+  for (const { alpha } of [crest, trough]) {
+    assert.ok(Math.abs(rms(alpha) / rms(off.alpha) - 1) < 0.07, `rms ${rms(alpha)}`);
+  }
+});

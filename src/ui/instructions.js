@@ -81,9 +81,10 @@ export const INSTRUCTIONS = [
     ['Amount, Frequency', 'Sets that wave by hand. Its number turns bold, and the slider stops following the simulation until you clear it.'],
     ['Shaded track', 'How far a slider still has to travel, with a tick where it is heading. A slider you have set by hand has none.'],
     ['Suppression', 'Switches the whole signal off for that share of the time, from 0 to 95%.'],
+    ['Alpha largest on', 'Makes alpha largest on the crests or in the troughs of the slow wave, or neither, which is the usual setting. It changes the trace but not the spectrum. Choosing a state or switching to a case sets it back to Neither.'],
     ['Alpha + slow and delta only', 'Takes out theta, beta and gamma.'],
     ['All waves on', 'Checks every wave again and leaves your slider settings alone.'],
-    ['Clear changes', 'Undoes everything set by hand here: sliders, suppression and waves taken out. It is gray when there is nothing to undo.'],
+    ['Clear changes', 'Undoes everything set by hand here: sliders, suppression, alpha timing and waves taken out. It is gray when there is nothing to undo.'],
     ['Channel', 'Picks the channel shown in the rows and in the power spectrum.'],
     ['Show', 'Sets how many seconds the rows cover: 2, 4 or 8.'],
     ['Magnify small waves', 'Enlarges the rows so that small waves are visible. The sum stays at its true scale.'],
@@ -95,19 +96,23 @@ export const INSTRUCTIONS = [
       <p>Press <b>Close-up</b> beside <b>Pause</b>. The clock stops, and eight seconds of
         the channel chosen in the wave panel open above the wave rows, next to a
         ready-made example drawn at the same scale: steady propofol alpha beside
-        spindles, large slow waves beside burst suppression.</p>
+        spindles, large slow waves beside burst suppression, and alpha on the crests beside
+        alpha in the troughs.</p>
       ${table(['Part', 'What it does'], [
     ['Top trace', 'The signal as the monitor has it, enlarged.'],
-    ['Bottom trace', 'For spindles, the same eight seconds with only about 9 to 15 Hz kept, and an outline of how its size rises and falls. For bursts, the same eight seconds magnified around zero, with the ±5 µV that counts as flat shaded.'],
-    ['Shading', 'Where a spindle or a flat stretch was found. Like the markers, this is measured from the signal, so it can miss one or be wrong.'],
-    ['Back, Forward', 'Step through the spindles, or the starts of bursts, found in the last minute, which is as far back as the app keeps the trace. It opens on the largest spindle, or on the burst after the longest flat stretch. With neither, they step four seconds at a time.'],
-    ['Bursts, Spindles', 'Appears when the last minute holds both, and switches between them. It opens on bursts.'],
-    ['Show the names', 'Appears when <b>Quiz</b> is checked, which hides the names, the shading and the Bursts, Spindles switch until you press it.'],
+    ['Bottom trace', 'For spindles, the same eight seconds with only about 9 to 15 Hz kept, and an outline of how its size rises and falls. For bursts, the same eight seconds magnified around zero, with the ±5 µV that counts as flat shaded. For alpha on slow waves, only about 8 to 13 Hz, with the slow wave as a dark line over it.'],
+    ['Shading', 'Where a spindle or a flat stretch was found, or where the slow wave is above zero. Like the markers, this is measured from the signal, so it can miss one or be wrong.'],
+    ['Back, Forward', 'Step through the spindles, or the starts of bursts, found in the last minute, which is as far back as the app keeps the trace. It opens on the largest spindle, or on the burst after the longest flat stretch. With neither, and for alpha on slow waves, they step four seconds at a time.'],
+    ['Bursts, Spindles, Alpha on slow waves', 'Switches between the patterns. Bursts is gray when the last minute holds no flat stretch. It opens on bursts if there are any, then on alpha if it follows the slow wave, then on spindles.'],
+    ['Spectra', 'For alpha on slow waves, the two examples on one set of axes. They match, because the spectrum does not record when in the slow wave the alpha came.'],
+    ['Show the names', 'Appears when <b>Quiz</b> is checked, which hides the names, the shading of spindles and flat stretches, and the pattern switch until you press it.'],
   ])}
       <p>Press <b>Close-up</b> again to close it and carry on. <b>Resume</b> closes it
         too. To see spindles, press <b>Load the dexmedetomidine case</b> in the Teaching
         guide first. To see bursts, choose <b>Burst suppression</b> under <b>Preset
-        states</b> and wait a minute.</p>`,
+        states</b> and wait a minute. To see alpha follow the slow wave in your own case,
+        choose <b>Surgical depth</b>, set <b>Alpha largest on</b> to <b>Crests</b> or
+        <b>Troughs</b>, and press <b>Skip 1 min</b>.</p>`,
   },
   {
     title: 'Power spectrum, and comparing two',

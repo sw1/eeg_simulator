@@ -103,6 +103,7 @@
           <span class="seg" id="closeup-kinds" role="group" aria-label="Pattern" hidden>
             <button type="button" data-kind="burst">Bursts</button>
             <button type="button" data-kind="spindle">Spindles</button>
+            <button type="button" data-kind="ride">Alpha on slow waves</button>
           </span>
           <button id="closeup-names" type="button" hidden>Show the names</button>
           <button id="closeup-back" type="button">Back</button>
@@ -110,11 +111,15 @@
         </div>
       </div>
       <p id="closeup-where" role="status"></p>
-      <div class="panes">
+      <div class="panes" id="closeup-panes">
         <div><h3 id="closeup-case-name"></h3>
           <canvas id="closeup-case" role="img" aria-label="Eight seconds of your case, raw and filtered to 9 to 15 Hz"></canvas></div>
         <div><h3 id="closeup-example-name"></h3>
           <canvas id="closeup-example" role="img" aria-label="Eight seconds of the comparison, raw and filtered to 9 to 15 Hz"></canvas></div>
+        <div id="closeup-trough-pane" hidden><h3 id="closeup-trough-name"></h3>
+          <canvas id="closeup-trough" role="img" aria-label="Eight seconds of the second comparison, raw and the alpha over the slow wave"></canvas></div>
+        <div id="closeup-spectra-pane" hidden><h3>Spectra of the two examples, one minute</h3>
+          <canvas id="closeup-spectra" role="img" aria-label="Power spectra of the two examples, lying almost on top of each other"></canvas></div>
       </div>
       <p id="closeup-key" class="key"></p>
       <p id="closeup-lesson" class="key" data-kind="spindle">Spindles swell, fade and leave quiet gaps.
@@ -125,6 +130,13 @@
         just as deep, but they pass through zero without staying there. How tall and how
         long the bursts are here, and the 5 µV cutoff for flat, are settings of the
         simulator, not patient measurements.</p>
+      <p id="closeup-lesson-ride" class="key" data-kind="ride" hidden>The two examples are the
+        same signal except for when the alpha is large, so their spectra match apart from
+        chance wobble, and no spectrogram can tell them apart. In volunteers given propofol,
+        alpha was largest on the crests when deeply unconscious and in the troughs on the way
+        in and out. It is a sign of depth, not a test for a vulnerable brain. How strongly
+        alpha follows the slow wave here is a setting of the simulator, not a patient
+        measurement, and the examples were picked to show it plainly.</p>
     </section>
 
     <section class="waves" aria-label="Wave decomposition">
@@ -144,6 +156,12 @@
           <input id="supp" type="range" min="0" max="95" step="5"
             aria-label="Fraction of time suppressed">
           <output id="supp-out"></output></label>
+        <span class="ride">Alpha largest on
+          <span class="seg" id="ride" role="group" aria-label="Where on the slow wave alpha is largest">
+            <button type="button" data-ride="0" aria-pressed="true">Neither</button>
+            <button type="button" data-ride="1" aria-pressed="false">Crests</button>
+            <button type="button" data-ride="-1" aria-pressed="false">Troughs</button>
+          </span></span>
       </div>
       <details id="labels" class="labels">
         <summary>Mark patterns on the monitor</summary>

@@ -190,11 +190,14 @@ button[aria-pressed=true] { background: var(--accent); border-color: var(--accen
 .tools label.supp input[type=range] { --c: var(--accent); width: 124px; height: 24px; }
 .tools label.supp output { min-width: 40px; font-variant-numeric: tabular-nums; }
 .tools label.supp.held output { font-weight: 700; }
+.tools .ride { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; }
 .row p { font-size: 14px; color: var(--soft); }
 #hint, #by-hand { font-size: 14px; color: var(--soft); }
 #by-hand { min-height: 1.45em; }
 #spectrum { height: 250px; }
 .closeup .panes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 8px 0; }
+.closeup .panes.ride > :first-child { order: 1; } /* the examples go side by side, on top */
+.closeup .panes.ride > #closeup-spectra-pane { order: 2; }
 .closeup h3 { font-size: 14px; margin: 0 0 4px; }
 .closeup canvas { height: 270px; }
 #closeup-where { font-size: 15px; }

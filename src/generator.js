@@ -23,6 +23,10 @@ const EMG_UV = 12;
 // half-power width of two cascaded poles relative to one pole's corner
 const TWO_POLE = Math.sqrt(Math.SQRT2 - 1);
 const SUPPRESSED_GAIN = 0.03;
+const SLOW = BAND_KEYS.indexOf('slow');
+const ALPHA = BAND_KEYS.indexOf('alpha');
+// mean of tanh(u)^2 for a standard normal u, to hold alpha's rms while coupled
+const TANH_SQ = 0.3943;
 
 /** seeded uniform rng (mulberry32), so runs and tests repeat exactly */
 export function makeRng(seed) {
@@ -59,6 +63,7 @@ export class EegGenerator {
     this.osc = Array.from({ length: N_BANDS }, () => new Float64Array(4 * (N_CH + 1)));
     this.phase = new Float64Array(N_BANDS);
     this.amp = null;
+    this.coupling = null;
     this.bg = new Float64Array(N_CH + 1);
     this.emgState = new Float64Array(2 * N_CH);
     this.gate = 1;
@@ -95,16 +100,22 @@ export class EegGenerator {
       };
     });
     if (!this.amp) this.amp = bands.map((b) => b.amp);
+    this.coupling ??= p.coupling;
     // amplitude eases over about 0.2 s
     const ease = 1 - Math.exp(-dt / 0.2);
     // 1 Hz corner: flat below it, 1/f^2 power above
     const bgRho = Math.exp((-2 * Math.PI * 1) / FS);
     const bgDrive = Math.sqrt(1 - bgRho * bgRho);
 
+    const slow = new Float64Array(N_CH); // each channel's slow wave, unit rms
+
     for (let i = 0; i < n; i++) {
       const gate = this.#stepSuppression(p.suppression, dt);
       if (this.suppressed) this.flatSamples += 1;
       const spindle = 1 - p.spindle * (1 - this.#stepSpindle(dt));
+
+      this.coupling += (p.coupling - this.coupling) * ease;
+      const held = Math.sqrt(1 + TANH_SQ * this.coupling ** 2);
 
       for (let b = 0; b < N_BANDS; b++) {
         const { rho, dphi, norm, amp } = bands[b];
@@ -113,7 +124,7 @@ export class EegGenerator {
         const c = Math.cos(this.phase[b]);
         const s = Math.sin(this.phase[b]);
         const z = this.osc[b];
-        const gain = this.amp[b] * norm * gate * (BAND_KEYS[b] === 'alpha' ? spindle : 1);
+        const gain = this.amp[b] * norm * gate * (b === ALPHA ? spindle : 1);
         let shared = 0;
         for (let k = 0; k <= N_CH; k++) {
           const j = 4 * k;
@@ -123,7 +134,15 @@ export class EegGenerator {
           z[j + 3] = rho * z[j + 3] + z[j + 1];
           const x = z[j + 2] * c - z[j + 3] * s;
           if (k === 0) shared = wShared * x;
-          else comps[b][k - 1][i] = gain * side[k - 1] * (shared + wOwn * x);
+          else {
+            const wave = shared + wOwn * x;
+            // slow comes before alpha in BAND_KEYS, so this is the same sample.
+            // read before its amplitude: a muted slow wave still sets the timing
+            if (b === SLOW) slow[k - 1] = wave * norm;
+            const ride = b === ALPHA
+              ? (1 + this.coupling * Math.tanh(slow[k - 1])) / held : 1;
+            comps[b][k - 1][i] = gain * ride * side[k - 1] * wave;
+          }
         }
       }
 

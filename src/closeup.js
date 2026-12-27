@@ -5,11 +5,12 @@
 // each one is. this finds the swells inside the stretches it marked, with the
 // same filter and envelope, so there is still only one judge of "spindles".
 // flat stretches use the suppression ratio's own cutoff for the same reason.
-import { FS } from './generator.js';
+import { FS, CHANNELS } from './generator.js';
 import { bandpass, envelope } from './features.js';
 import { FLAT_S, FLAT_UV } from './metrics.js';
 import { createPharmacodynamics } from './pharmacodynamics.js';
 import { Simulation } from './simulation.js';
+import { psd } from './spectrum.js';
 import { StateSource } from './states.js';
 
 export const VIEW_S = 8;
@@ -18,13 +19,18 @@ const BAND = [12, 6]; // centre and width, Hz; one filter for every drug
 const REACH_S = 20; // how far back a spindle mark was looking
 const APART_S = 1.5; // spindles closer than this count as one
 const TALL = 2.5; // swell over the median envelope, hand-set like the marks
+const SLOW_BAND = [0.6, 1];
+const ALPHA_BAND = [10.5, 5]; // wide enough for an old patient's 8 Hz alpha
+export const CLEAR = 0.25; // correlation worth naming, hand-set: see the tests
+export const RIDE = 0.8; // how strongly the switch and the examples couple alpha
 const LEAD_N = 5 * FS; // trace kept before a burst: more flat than burst
 
-/** the 9 to 15 Hz part of a trace and its outline, in µV */
-export function rhythm(x) {
-  // forwards then backwards, so a swell sits under the waves that made it
-  const twice = (f, v) => f(f(v).reverse()).reverse();
-  const wave = twice((v) => bandpass(v, ...BAND), x);
+// forwards then backwards, so a swell sits under the waves that made it
+const twice = (f, v) => f(f(v).reverse()).reverse();
+
+/** one band of a trace, 9 to 15 Hz unless told otherwise, and its outline, in µV */
+export function rhythm(x, band = BAND) {
+  const wave = twice((v) => bandpass(v, ...band), x);
   // the envelope is a mean of rectified sines, which is 2/pi of their height
   const outline = twice(envelope, wave).map((v) => (v * Math.PI) / 2);
   return { wave, outline };
@@ -70,6 +76,33 @@ export function findFlats(x) {
   return flats;
 }
 
+/**
+ * How the size of the alpha follows the slow wave, from the samples alone.
+ * `r` is the correlation of alpha's outline with the slow wave: above 0 it is
+ * largest on the crests (peak-max), below 0 in the troughs (trough-max).
+ */
+export function findRide(x) {
+  const slow = twice((v) => bandpass(v, ...SLOW_BAND), x);
+  const { wave: alpha, outline } = rhythm(x, ALPHA_BAND);
+  const skip = Math.min(2 * FS, x.length >> 2); // the filters settling, both ends
+  const a = outline.subarray(skip, x.length - skip);
+  const s = slow.subarray(skip, x.length - skip);
+  const mean = (v) => v.reduce((sum, y) => sum + y, 0) / v.length;
+  const ma = mean(a);
+  const ms = mean(s);
+  let as = 0;
+  let aa = 0;
+  let ss = 0;
+  for (let i = 0; i < a.length; i++) {
+    as += (a[i] - ma) * (s[i] - ms);
+    aa += (a[i] - ma) ** 2;
+    ss += (s[i] - ms) ** 2;
+  }
+  const r = aa > 0 && ss > 0 ? as / Math.sqrt(aa * ss) : 0;
+  const pattern = r > CLEAR ? 'crest' : r < -CLEAR ? 'trough' : null;
+  return { slow, alpha, r, pattern };
+}
+
 /** first sample of the view with `lead` samples before `at`, kept inside n samples */
 export const viewStart = (at, n, lead = VIEW_N / 2) =>
   Math.max(0, Math.min(n - VIEW_N, Math.round(at - lead)));
@@ -99,7 +132,8 @@ function burstViews(flats, n) {
 
 /**
  * The last minute of one channel, with its spindles and the views to step
- * through. `bursts` is the same for flat stretches, or null if there are none.
+ * through. `bursts` is the same for flat stretches, or null if there are none,
+ * and `ride` for how alpha follows the slow wave.
  */
 export function snapshot(sim, ch) {
   const n = Math.min(60 * FS, sim.n);
@@ -123,8 +157,19 @@ export function snapshot(sim, ch) {
   }
   const flats = findFlats(x);
   const bursts = flats.length ? burstViews(flats, n) : null;
-  return { x, wave, outline, t0, spindles, views, open, bursts };
+  const steps = everyView(n);
+  const ride = { ...findRide(x), views: steps, open: steps.length - 1 };
+  return { x, wave, outline, t0, spindles, views, open, bursts, ride };
 }
+
+const propofolAt11Min = () => createPharmacodynamics({
+  patient: { ageYears: 50, weightKg: 70 },
+  doses: [
+    { drug: 'propofol', kind: 'bolus', t: 0, dose: 1.65 },
+    { drug: 'propofol', kind: 'infusion', t: 0, rate: 100 },
+  ],
+  events: [],
+}).at(660);
 
 /**
  * Propofol alone in a 50-year-old, the same orders as the guide's comparison
@@ -133,14 +178,7 @@ export function snapshot(sim, ch) {
  * stretch, not one picked for looking steady.
  */
 export function propofolExample({ seed = 1 } = {}) {
-  const params = createPharmacodynamics({
-    patient: { ageYears: 50, weightKg: 70 },
-    doses: [
-      { drug: 'propofol', kind: 'bolus', t: 0, dose: 1.65 },
-      { drug: 'propofol', kind: 'infusion', t: 0, rate: 100 },
-    ],
-    events: [],
-  }).at(660);
+  const params = propofolAt11Min();
   const sim = new Simulation({ source: { at: () => params }, seed });
   sim.advance(24);
   const x = sim.recent(0, 24 * FS);
@@ -160,4 +198,35 @@ export function slowWaveExample({ seed = 2 } = {}) {
   sim.advance(24);
   const x = sim.recent(0, 24 * FS);
   return { x, from: viewStart(12 * FS, x.length), sim };
+}
+
+/**
+ * The propofol example twice over from one seed, so the slow wave and every
+ * other band match and only where the alpha is largest differs. A minute of
+ * it, because eight seconds is too short to compare two spectra by eye. The
+ * seed was picked, out of 60, for a stretch that shows both patterns plainly:
+ * a typical eight seconds is less tidy, as the learner's own case will show.
+ */
+export function rideExamples({ seed = 38 } = {}) {
+  const make = (coupling) => {
+    const params = { ...propofolAt11Min(), coupling };
+    const sim = new Simulation({ source: { at: () => params }, seed });
+    sim.advance(60);
+    const x = sim.recent(0, 60 * FS);
+    return { x, ...findRide(x), from: viewStart(30 * FS, x.length), spec: meanSpectrum(sim), sim };
+  };
+  return { crest: make(RIDE), trough: make(-RIDE) };
+}
+
+/** the last minute's spectrum, averaged over 4 s stretches of all four channels */
+function meanSpectrum(sim) {
+  const n = 4 * FS;
+  const specs = CHANNELS.flatMap((_, ch) => {
+    const x = sim.recent(ch, 60 * FS);
+    return Array.from({ length: 15 }, (__, i) => psd(x.subarray(i * n, (i + 1) * n), FS));
+  });
+  return {
+    df: specs[0].df,
+    power: specs[0].power.map((_, k) => specs.reduce((sum, s) => sum + s.power[k], 0) / specs.length),
+  };
 }

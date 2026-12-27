@@ -5,6 +5,7 @@ import { headings } from '../heading.js';
 import { psd, toDb } from '../spectrum.js';
 import { fit, FONT } from './canvas.js';
 import { FEATURES } from '../features.js';
+import { RIDE } from '../closeup.js';
 
 export const COLORS = {
   slow: '#5b3f9e',
@@ -87,6 +88,16 @@ export class Decomposition {
       this.sim.scalars.suppression = Number(this.supp.value) / 100;
       this.sync();
     });
+    // timing, not amount: the alpha row keeps its size and its place in the spectrum
+    this.ride = [...$('ride').children];
+    for (const b of this.ride) {
+      b.addEventListener('click', () => {
+        const way = Number(b.dataset.ride);
+        if (way) this.sim.scalars.coupling = way * RIDE;
+        else delete this.sim.scalars.coupling;
+        this.sync();
+      });
+    }
     this.noise = extra('', 'The rest', '1/f noise, EMG, blinks',
       'Always present, so the rows add up to the trace exactly.');
     this.sum = extra('sum', '= Sum', 'what the monitor shows',
@@ -134,6 +145,11 @@ export class Decomposition {
     this.#shade(this.supp, 100 * to.supp, held);
     $('supp-out').textContent = `${Math.round(100 * supp)}%`;
 
+    const { coupling } = this.sim.unmuted;
+    for (const b of this.ride) {
+      b.setAttribute('aria-pressed', String(Number(b.dataset.ride) === Math.sign(coupling)));
+    }
+
     let note = '';
     if (Object.keys(this.sim.overrides).length) {
       note = 'Some sliders are set by hand and will not follow the patient state. ';
@@ -142,11 +158,15 @@ export class Decomposition {
       note += 'Suppression is set by hand: it gates the whole signal off in episodes, '
         + 'which is why it shows as black columns and a rising SR rather than as a wave. ';
     }
+    if (this.sim.scalars.coupling !== undefined) {
+      note += `Alpha is set by hand to be largest ${coupling > 0 ? 'on the crests' : 'in the troughs'} of the slow wave. `
+        + 'The trace changes and the spectrum does not. ';
+    }
     if (this.sim.muted.size) {
       note += 'With waves switched off, the index and spectral edge describe only what is left.';
     }
     $('by-hand').textContent = note;
-    $('release').disabled = !(Object.keys(this.sim.overrides).length || held || this.sim.muted.size);
+    $('release').disabled = !(Object.keys(this.sim.overrides).length || Object.keys(this.sim.scalars).length || this.sim.muted.size);
   }
 
   only(keys) {
@@ -159,7 +179,7 @@ export class Decomposition {
     this.sync();
   }
 
-  /** undo everything set by hand here: sliders, suppression, waves off */
+  /** undo everything set by hand here: sliders, suppression, alpha timing, waves off */
   release() {
     this.sim.muted.clear();
     this.sim.overrides = {};
