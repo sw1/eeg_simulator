@@ -939,7 +939,7 @@ Listed so they are not mistaken for settled.
 
 ## D-21 Blank the spectral edge during artifact, because the index already skips it
 
-**Status** in flight, PR 18 · **Decided** ours, 2026-12-27 · **Lives in**
+**Status** settled · **Decided** ours, 2026-12-27, PR 18 · **Lives in**
 `src/metrics.js`, `src/ui/monitor.js`
 
 **Question.** The index holds its last value through any 4 s window containing a
