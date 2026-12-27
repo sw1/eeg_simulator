@@ -56,7 +56,15 @@ const EVENT_BUTTONS = [
 ];
 
 const el = (tag, props = {}, children = []) => {
-  const node = Object.assign(document.createElement(tag), props);
+  const node = document.createElement(tag);
+  // a key with a dash is an attribute, not a property. Object.assign set
+  // aria-label as a JS property, where it never reached the DOM, so none of
+  // these controls had an accessible name and the examples' lookups by
+  // aria-label silently missed.
+  for (const [key, value] of Object.entries(props)) {
+    if (key.includes('-')) node.setAttribute(key, value);
+    else node[key] = value;
+  }
   node.append(...children);
   return node;
 };

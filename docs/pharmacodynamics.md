@@ -329,6 +329,48 @@ term the suppression threshold lands near 1.0 age-adjusted MAC at 90 years,
 which is where Schwerin 2024 found the elderly suppressing, and above 1.5 in a
 young adult.
 
+### The elderly alpha dropout, measured
+
+Measured 2026-12-27 on main at 8ac7515 by driving the signal chain, not by
+reading the parameters: seeds 1, 7 and 13, the last 50 epochs of a 12-minute
+run, 75 kg, no events, sevoflurane dialled to 1.0 age-adjusted MAC so that
+exposure is matched across ages.
+
+| age | alpha 8–13 Hz | alpha peak | delta 0.5–4 Hz | index |
+| --- | --- | --- | --- | --- |
+| 30 | 20.8 dB | 9.52 Hz | 24.4 dB | 52 |
+| 60 | 13.6 dB | 8.95 Hz | 19.8 dB | 54 |
+| 75 | 9.9 dB | 8.71 Hz | 17.5 dB | 55 |
+| 90 | 5.9 dB | 8.22 Hz | 15.2 dB | 56 |
+
+Propofol reproduces it once the infusion rate is divided by the potency factor
+so that effect-site exposure matches (195, 139, 107 and 87 µg/kg/min): alpha
+17.4, 8.9, 5.9 and 2.5 dB over the same four ages, peak 10.50 down to 9.52 Hz.
+Those elderly propofol runs also carry 15 to 28% suppression at matched
+exposure, which is the separate age term on the suppression threshold rather
+than anything to do with alpha.
+
+The arithmetic accounts for all of it. `ampLog10PerYear` at −0.0076 over the 60
+years between 30 and 90 is an amplitude factor of 0.350, so −9.1 dB of power on
+every band, which is the measured delta figure exactly.
+`alphaExtraLog10PerYear` at −0.0039 takes alpha down by a further factor of
+0.586, another −4.6 dB, for −13.7 dB in total; the remaining decibel or so is
+the peak shift against the fixed band edges. Note that the reference age is 50,
+so the span between a 30-year-old and a 90-year-old is 60 years and not 40,
+which is an easy slip when checking these by hand.
+
+What the measurement does **not** support is the textbook picture of an absent
+alpha band. On the spectrogram's default −15 to +20 dB window the 90-year-old's
+alpha peak still paints at about 54% of the palette, which is an obvious stripe.
+Narrowing the lower limit to −5 dB makes it vanish while the 30-year-old keeps a
+hot band, so part of what is taught as a property of the aged brain is a
+property of the colour scale. The levers for matching the textbook picture would
+be the display window or a steeper `alphaExtraLog10PerYear`, and the latter is
+tagged assumption because Purdon 2015 gives the direction only, so it was
+deliberately left alone: fitting an assumed slope to a figure would be fitting a
+guess to a picture. The Teaching guide states the measured version and uses the
+display window as the teaching point instead.
+
 ### Age on hypnotic potency
 
 The same milligram per kilogram goes deeper in an old brain. This was the axis
