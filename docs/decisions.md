@@ -977,3 +977,50 @@ would be worth matching even if it is uglier.
 does not, so it teaches the artifact's *extent* rather than its appearance.
 Blinks are also the only artifact simulated: there is no movement or
 electrocautery artifact, which is where a real case loses most of its data.
+
+---
+
+## D-22 The Waves view splits the trace exactly, which is why the buffer is short
+
+**Status** settled · **Decided** ours, 2026-12-27, PR 20 · **Lives in**
+`src/simulation.js` (`comps`, `RING_N`), `src/generator.js` (`COMPONENTS`),
+`src/ui/closeup.js`
+
+**Question.** The frozen close-up's Waves view takes eight seconds apart into
+slow, delta, theta, alpha, beta, gamma and the rest. Filter the frozen samples,
+or keep each component the generator already made?
+
+**Evidence.**
+
+- [measured] Filtering cannot reproduce the split. The generated bands overlap in
+  frequency, so a band-pass of the summed trace does not return the component
+  that went in, and the parts would not add back up to the trace on screen. The
+  stored components do, which the tests assert.
+- [measured] The cost is memory, and it is the real constraint on how far back a
+  close-up can look. `RING_N` holds 60 s, and the nine components across four
+  channels are stored for that same minute: at 250 Hz in Float32 that is about
+  2.2 MB a minute, against 0.24 MB for the four raw channels alone. Lengthening
+  the scrollback to the 5–10 min that was queued multiplies that figure, not the
+  smaller one.
+- [measured] The view is a picture only: the switches and the 0–3× amounts touch
+  neither the running case, its index, the sample buffer nor the live sweep.
+  Switching a wave off never rescales the others, and the rows' shared scale comes
+  from the six bands, so a blink can run off the edge of "The rest".
+
+**Options.** (1) Band-pass the frozen samples. Cheap in memory, and the
+decomposition would not sum to the trace, which is the one thing this view is
+for. (2) Store every component for the whole buffer and read them back exactly.
+(3) Store components only while a close-up is open, which needs the samples
+before the freeze and so does not work.
+
+**Decision.** Option 2, with the panel saying plainly that a real monitor cannot
+do this.
+
+**What would change it.** Wanting a much longer scrollback. Then the honest trade
+is storing components for a shorter window than the raw trace, rather than
+filtering.
+
+**Residual risk.** The switches change only the frozen picture, so the index does
+not respond to them and a resident could reasonably expect it to. This is the
+inverse of the live band sliders, which *are* fully coupled to the monitor and do
+move the index. Worth saying out loud when teaching with both.
