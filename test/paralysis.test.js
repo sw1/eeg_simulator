@@ -6,7 +6,7 @@
  * that nothing cortical moved: every band amplitude and frequency must be
  * untouched by a paralysing dose. Those on sim.epochs check that the measured
  * numbers moved anyway, which is the published failure this models
- * (Schuller 2015, BIS 44-47 in awake volunteers; see docs/decisions.md D-25).
+ * (Schuller 2015, BIS reaching 44 and 47 in awake volunteers; see docs/decisions.md D-25).
  */
 
 import test from 'node:test';
@@ -54,7 +54,7 @@ test('an awake volunteer given rocuronium reads as anaesthetised', () => {
   const blocked = run({ doses: rocuronium, seconds: 300 });
   assert.ok(awake.avg('index') > 85, `awake index ${awake.avg('index')}`);
   assert.ok(awake.avg('emg') > 25, `awake EMG ${awake.avg('emg')}`);
-  // Schuller 2015 measured 44-47 on BIS in exactly this experiment
+  // Schuller 2015 measured lowest values of 44 and 47 on BIS in this experiment
   assert.ok(blocked.avg('emg') < 2, `blocked EMG ${blocked.avg('emg')}`);
   assert.ok(
     blocked.avg('index') < 60 && blocked.avg('index') >= NO_MUSCLE_CEILING - 2,

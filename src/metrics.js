@@ -20,7 +20,7 @@ const median = (xs) => {
 // How much muscle it takes before muscle stops limiting the index, as EMG%,
 // and how high the index can read with none at all. Hand-set: the awake preset
 // measures about 43% EMG, so an ordinary awake patient is well clear of the
-// limit, and the floor sits just above the 44-47 that Schuller 2015 measured
+// limit, and the floor sits at the lowest values Schuller 2015 measured
 // on BIS in awake volunteers paralysed with rocuronium or suxamethonium.
 export const MUSCLE_REF = 25;
 export const NO_MUSCLE_CEILING = 47;

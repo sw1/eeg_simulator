@@ -336,8 +336,10 @@ muscle the index cannot read above 47 however fast the EEG is, and the limit
 lifts as muscle returns. Measured on this branch, an awake 34-year-old given
 0.6 mg/kg of rocuronium falls from 92 to 75 to 57 to 47 over about two and a
 half minutes and returns to 91 within about a minute of 4 mg/kg of sugammadex,
-against the 44–47 and the two-stage fall that Schuller 2015 measured on BIS in
-the same experiment. Measured 20–45 Hz power is unchanged by the block (13.9 vs
+against the two-stage fall that Schuller 2015 measured on BIS in the same
+experiment, whose lowest values were 44 and 47. Our fall is one sigmoid and
+theirs was a step to about 80, a plateau and then a sharp second drop; the shape
+is a known mismatch, recorded in D-25 and in the guide. Measured 20–45 Hz power is unchanged by the block (13.9 vs
 13.8 dB), which is the point: the number falls because of what the monitor does
 with muscle, not because the cortex changed. No preset state moved. One drug
 reading did: a propofol infusion at 100 µg/kg/min

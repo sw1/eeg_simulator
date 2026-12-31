@@ -1077,10 +1077,12 @@ can?
 **Evidence.**
 
 - [published] In ten fully conscious volunteers given suxamethonium or
-  rocuronium, with responsiveness confirmed by isolated forearm, BIS fell to
-  44–47 and did not recover until movement returned, in two stages: an early step
-  to about 80 and a sharper drop minutes later (Schuller 2015 Br J Anaesth,
-  abstract read). The same recordings replayed to a GE Entropy gave State Entropy
+  rocuronium, with responsiveness confirmed by isolated forearm, BIS fell in two
+  stages — an immediate step to about 80, then a sharp drop several minutes later
+  — reaching lowest values of 44 and 47 on the two monitor versions, with periods
+  below 60 for several minutes in some subjects, and no recovery until movement
+  returned (Schuller 2015 Br J Anaesth, abstract read). 44 and 47 are nadirs, not
+  a level the index held, and the ceiling here treats a nadir as a floor. The same recordings replayed to a GE Entropy gave State Entropy
   below 60 in eight of nine rocuronium trials (Schuller 2023, abstract read), and
   to a Conox gave qCON below 60 in fifteen of nineteen (Schuller 2025, abstract
   read). An earlier three-volunteer study saw BIS reach 33, and 9 on a repeat
@@ -1141,10 +1143,16 @@ cases — now runs from about 5 to 47 rather than to 92. That is a real loss of
 resolution at the light end, and it is also what the published failure means.
 
 **A second cost, found after the BIS panel thread checked this against its own
-map (PR 23/D-24).** Their mapping turns an index of 47 into a BIS of 62, which
-sits just outside the 40–60 that the published studies report, and the
-self-consistent fix would be a ceiling near 35, since Shiraishi's regression
-puts BIS 45 at a PSI of about 35. Measuring that exposed something larger. The
+map (PR 23/D-24).** That check began from a misreading, theirs and then ours:
+44 and 47 are the lowest values two BIS monitor versions reached, not a band the
+index sat in, and most of the recorded time was above 60. So there was never a
+range for a derived BIS of 62 to fall outside of, and the suggestion of a
+ceiling near 44, or of 35 via Shiraishi's regression, was withdrawn. What
+remains from it are two real findings. The first is the shape: our fall is one
+sigmoid over two and a half minutes, and theirs was an immediate step to about
+80, a plateau of minutes, then a sharp second drop. Nobody has explained the
+plateau, so nothing was invented to reproduce it, and it is now a known failure
+in the guide. The second is larger. The
 ceiling applies to any muscle-free recording, so with it in place no paralysed
 patient can read above it however light they are, and a real monitor does rise.
 That is not a bug in the shape chosen: no monotone function of one spectral
