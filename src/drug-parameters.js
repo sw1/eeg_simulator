@@ -88,6 +88,17 @@ export const AWAKE_BASELINE = {
  * gabaergic     does ketamine's measured antagonism of the alpha/slow/theta
  *               pattern apply to it
  */
+// For a drug with no cortical effect at all. Frozen so a later edit cannot
+// change every one of them at once by accident.
+const ZERO_BANDS = Object.freeze({
+  slow: { value: 0.0, src: 'opinion' },
+  delta: { value: 0.0, src: 'opinion' },
+  theta: { value: 0.0, src: 'opinion' },
+  alpha: { value: 0.0, src: 'opinion' },
+  beta: { value: 0.0, src: 'opinion' },
+  gamma: { value: 0.0, src: 'opinion' }
+});
+
 export const DRUGS = {
   propofol: {
     label: 'Propofol',
@@ -257,7 +268,19 @@ export const DRUGS = {
      */
     gabaAttenuation: { value: 0.55, src: 'assumption' },
     /** NMDA antagonism opposes burst suppression. Direction only. */
-    suppressionRelief: { value: 0.5, src: 'assumption' }
+    suppressionRelief: { value: 0.5, src: 'assumption' },
+    /**
+     * Ketamine does not relax anyone. It preserves and often raises muscle
+     * tone, with hypertonus and purposeless movement, so the frontalis keeps
+     * firing at doses where propofol has long since silenced it. That is part
+     * of why an index reads high under ketamine, and it is the reason this
+     * floor exists: without it, the muscle term in the index would read an
+     * unparalysed ketamine patient the way it reads a paralysed awake one,
+     * which is wrong in both directions. The number is a fraction of the awake
+     * muscle level and it is a modelling assumption; sugammadex-grade block
+     * still multiplies it to nothing, as it should.
+     */
+    emgFloor: { value: 0.45, src: 'assumption' }
   },
 
   dexmedetomidine: {
@@ -423,7 +446,144 @@ export const DRUGS = {
     spindle: { value: 0.0, src: 'assumption' },
     suppressant: false,
     gabaergic: false
+  },
+
+  // Neuromuscular blocking drugs. Every band entry is zero and that is the
+  // whole clinical point: a quaternary ammonium compound does not cross the
+  // blood-brain barrier in any clinically meaningful amount, so the cortical
+  // eeg is untouched. What changes is the recording: the frontalis muscle
+  // stops contributing, the eyes stop blinking, and the monitor's own numbers
+  // move even though the brain has not. src for every band is 'opinion',
+  // standard pharmacology rather than a paper that measured it here.
+  //
+  // refBolus is the ordinary intubating dose, so ce = 1 means "an intubating
+  // dose is at its peak". tHalfKe0 is set from the published time to maximum
+  // block at that dose and tHalfElim from its clinical duration; both are
+  // single exponentials standing in for a real NMB pharmacodynamic model, so
+  // they are tagged assumption even where the clinical numbers behind them are
+  // textbook.
+  rocuronium: {
+    label: 'Rocuronium',
+    kinetics: {
+      kind: 'iv',
+      refBolus: 0.6, // mg/kg, the usual intubating dose
+      refRate: 10, // µg/kg/min, a maintenance infusion
+      loadOverMin: { value: 5, src: 'assumption' },
+      tHalfElim: { value: 30, src: 'assumption' },
+      tHalfRedist: { value: 8, src: 'assumption' },
+      fracRedist: { value: 0.4, src: 'assumption' },
+      tHalfKe0: { value: 2.0, src: 'assumption' }
+    },
+    bands: ZERO_BANDS,
+    alphaFreq: { value: 10.0, src: 'opinion' },
+    spindle: { value: 0.0, src: 'opinion' },
+    suppressant: false,
+    gabaergic: false,
+    nmb: { steroidal: true }
+  },
+
+  suxamethonium: {
+    label: 'Suxamethonium',
+    kinetics: {
+      kind: 'iv',
+      refBolus: 1.0, // mg/kg
+      refRate: 50,
+      loadOverMin: { value: 2, src: 'assumption' },
+      // Plasma cholinesterase ends it in minutes, and sugammadex does nothing
+      // to it, which is the reason it is in the list at all.
+      tHalfElim: { value: 3, src: 'assumption' },
+      tHalfKe0: { value: 0.5, src: 'assumption' }
+    },
+    bands: ZERO_BANDS,
+    alphaFreq: { value: 10.0, src: 'opinion' },
+    spindle: { value: 0.0, src: 'opinion' },
+    suppressant: false,
+    gabaergic: false,
+    nmb: { steroidal: false }
+  },
+
+  vecuronium: {
+    label: 'Vecuronium',
+    kinetics: {
+      kind: 'iv',
+      refBolus: 0.1, // mg/kg
+      refRate: 1.5,
+      loadOverMin: { value: 5, src: 'assumption' },
+      tHalfElim: { value: 35, src: 'assumption' },
+      tHalfRedist: { value: 8, src: 'assumption' },
+      fracRedist: { value: 0.4, src: 'assumption' },
+      tHalfKe0: { value: 2.5, src: 'assumption' }
+    },
+    bands: ZERO_BANDS,
+    alphaFreq: { value: 10.0, src: 'opinion' },
+    spindle: { value: 0.0, src: 'opinion' },
+    suppressant: false,
+    gabaergic: false,
+    nmb: { steroidal: true }
+  },
+
+  cisatracurium: {
+    label: 'Cisatracurium',
+    kinetics: {
+      kind: 'iv',
+      refBolus: 0.15, // mg/kg
+      refRate: 1.5,
+      loadOverMin: { value: 8, src: 'assumption' },
+      // Hofmann elimination, so no sugammadex and no organ dependence.
+      tHalfElim: { value: 45, src: 'assumption' },
+      tHalfRedist: { value: 12, src: 'assumption' },
+      fracRedist: { value: 0.35, src: 'assumption' },
+      tHalfKe0: { value: 4.0, src: 'assumption' }
+    },
+    bands: ZERO_BANDS,
+    alphaFreq: { value: 10.0, src: 'opinion' },
+    spindle: { value: 0.0, src: 'opinion' },
+    suppressant: false,
+    gabaergic: false,
+    nmb: { steroidal: false }
+  },
+
+  sugammadex: {
+    label: 'Sugammadex',
+    kinetics: {
+      kind: 'iv',
+      refBolus: 2.0, // mg/kg, the dose for reappearance of the second twitch
+      refRate: 100,
+      loadOverMin: { value: 2, src: 'assumption' },
+      // It encapsulates rather than competes, so the effect is fast and does
+      // not wear off over the span of a teaching case.
+      tHalfElim: { value: 120, src: 'assumption' },
+      // 4 mg/kg from deep block restores a train-of-four ratio of 0.9 in about
+      // two to three minutes, and this is set so the muscle comes back over
+      // roughly that span rather than instantly.
+      tHalfKe0: { value: 1.3, src: 'assumption' }
+    },
+    bands: ZERO_BANDS,
+    alphaFreq: { value: 10.0, src: 'opinion' },
+    spindle: { value: 0.0, src: 'opinion' },
+    suppressant: false,
+    gabaergic: false,
+    // Only the aminosteroids. Giving it after suxamethonium or cisatracurium
+    // does nothing, and a resident should be able to see that here.
+    reversal: { steroidalOnly: true }
   }
+};
+
+/**
+ * How effect-site exposure of a blocking drug becomes loss of frontalis
+ * muscle on the recording. A Hill curve on the summed exposure, where ce = 1
+ * is an intubating dose at its peak.
+ *
+ * c50 below 1 is deliberate: by the time the thumb has stopped twitching the
+ * facial muscles are well blocked, and Schuller 2015 measured BIS falling in
+ * two stages, an early step and then a sharp drop minutes later, which a steep
+ * curve on a rising effect-site exposure reproduces. Both numbers are
+ * hand-set; no one has published a dose-response curve for frontalis emg
+ * against a monitor's number.
+ */
+export const BLOCK = {
+  c50: { value: 0.45, src: 'assumption' },
+  hill: { value: 3.5, src: 'assumption' }
 };
 
 /**

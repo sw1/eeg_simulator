@@ -105,8 +105,9 @@ export const EXAMPLES = {
   },
 
   // ketamine as the anaesthetic: unconscious by the model's own sedation
-  // score, index in the eighties. Measured at 86 against 36 for propofol at
-  // surgical depth, which is the trap this is here to show.
+  // score, index in the middle seventies. Measured at 74-77 against 50 for a
+  // propofol infusion, which is the trap this is here to show. It read 86
+  // before the index gained its muscle term.
   'ketamine-reads-high': (controls) => {
     const { sim, casePanel } = controls;
     freshCase(controls, 50);
@@ -116,7 +117,7 @@ export const EXAMPLES = {
   },
 
   // the same patient on a hypnotic instead, for the comparison that matters:
-  // deeply anaesthetised on both, index 50 points apart
+  // deeply anaesthetised on both, index about 25 points apart
   'propofol-for-comparison': (controls) => {
     const { sim, casePanel } = controls;
     freshCase(controls, 50);
@@ -170,6 +171,45 @@ export const EXAMPLES = {
     casePanel.giveBolus('ketamine', 0.5, 'mg/kg');
     casePanel.addEvent('incision', 'Incision');
     sim.advance(240);
+  },
+
+  // Schuller 2015's experiment, which is also figure 1b of the editorial this
+  // was built from: a fully conscious volunteer, no hypnotic of any kind, one
+  // intubating dose of rocuronium. The brain does not change. The muscle
+  // leaves the recording, the blinks stop, and the index falls into the range
+  // that is read as anaesthesia.
+  'awake-paralysis': (controls) => {
+    const { sim, casePanel } = controls;
+    freshCase(controls, 34);
+    sim.advance(120); // an awake screen first, so the fall has something to fall from
+    casePanel.giveBolus('rocuronium', 0.6, 'mg/kg');
+    sim.advance(300);
+  },
+
+  // the other half of it: the same volunteer reversed. The index recovers
+  // only when the muscle does, which is what Schuller 2015 reported.
+  'awake-paralysis-reversed': (controls) => {
+    const { sim, casePanel } = controls;
+    freshCase(controls, 34);
+    sim.advance(60);
+    casePanel.giveBolus('rocuronium', 0.6, 'mg/kg');
+    sim.advance(300);
+    casePanel.giveBolus('sugammadex', 4, 'mg/kg');
+    sim.advance(180);
+  },
+
+  // the anaesthetised half of the editorial's figure 1, to put beside the
+  // paralysed volunteer: a young adult on sevoflurane, fentanyl and
+  // rocuronium during laparoscopy
+  'sevoflurane-for-comparison': (controls) => {
+    const { sim, casePanel } = controls;
+    freshCase(controls, 34);
+    casePanel.setInhaled('sevoflurane', 2.0);
+    casePanel.giveBolus('fentanyl', 2, 'µg/kg');
+    casePanel.giveBolus('rocuronium', 0.6, 'mg/kg');
+    sim.advance(900);
+    casePanel.addEvent('incision', 'Incision');
+    sim.advance(180);
   },
 };
 

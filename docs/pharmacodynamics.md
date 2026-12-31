@@ -310,6 +310,52 @@ nitrous oxide, like ketamine, is not associated with the alpha-spindle plus
 slow-wave pattern; Sebel 1981 found it did not change the fentanyl EEG. All band
 values are assumptions.
 
+### Neuromuscular blocking drugs, and the muscle term in the index
+
+Rocuronium, vecuronium, cisatracurium and suxamethonium have every band value
+set to zero, tagged `opinion`: a quaternary ammonium compound does not cross the
+blood-brain barrier in any clinically meaningful amount, so there is no cortical
+effect to tabulate. The six zeros are a single shared object, `ZERO_BANDS`, so a
+later edit cannot change all five drugs at once by accident.
+
+What they do change is the recording. `block`, a Hill curve on the summed
+effect-site exposure (`BLOCK.c50` 0.45, `BLOCK.hill` 3.5, both assumptions),
+multiplies the `emg` and `blink` parameters and nothing else. `refBolus` is the
+ordinary intubating dose for each drug, so `ce = 1` means an intubating dose at
+its peak; `tHalfKe0` comes from the published time to maximum block at that dose
+and `tHalfElim` from its clinical duration, both as single exponentials standing
+in for a real NMB model, so both are tagged `assumption`.
+
+Sugammadex is modelled as a reversal agent that removes the aminosteroids from
+that sum and leaves suxamethonium and cisatracurium alone, which is worth
+demonstrating once in teaching.
+
+The index gained a second term for this work (`src/metrics.js`,
+`NO_MUSCLE_CEILING` 47 and `MUSCLE_REF` 25, both hand-set). With no detected
+muscle the index cannot read above 47 however fast the EEG is, and the limit
+lifts as muscle returns. Measured on this branch, an awake 34-year-old given
+0.6 mg/kg of rocuronium falls from 92 to 75 to 57 to 47 over about two and a
+half minutes and returns to 91 within about a minute of 4 mg/kg of sugammadex,
+against the 44–47 and the two-stage fall that Schuller 2015 measured on BIS in
+the same experiment. Measured 20–45 Hz power is unchanged by the block (13.9 vs
+13.8 dB), which is the point: the number falls because of what the monitor does
+with muscle, not because the cortex changed. No preset state and no
+anaesthetised reading moved; see docs/decisions.md D-23 for why the term is
+shaped as a ceiling rather than an addition, and for what it cost.
+
+`DRUGS.ketamine.emgFloor` (0.45 of the awake muscle level, assumption) exists
+only because of this term. Ketamine preserves muscle tone, and without the floor
+the ceiling would have read an unparalysed ketamine patient the way it reads a
+paralysed awake one. It is the least defensible number added here, and it is
+squeezed from both sides: too low and the ceiling drags the ketamine cases down,
+too high and the muscle veto in the fast-activity detector
+(`src/features.js`, `muscleRatio`) stops marking ketamine's fast activity,
+because muscle above 50 Hz is exactly what that veto looks for. At 0.45 the
+measured EMG is about 12–15%, ketamine alone reads 74–77 where it read 88–90
+before this work, the adjunct dose reads 63 against 38 for the volatile alone,
+and the fast-activity marker still fires. Paralyse a ketamine patient and the
+index falls to 47 like anyone else's, which nobody has published.
+
 ## Patient variables
 
 | parameter | value | src |
