@@ -39,7 +39,7 @@ export const NO_MUSCLE_CEILING = 47;
  * a monitor simulator that reports awake paralysis correctly would be teaching
  * residents something no monitor does. An anaesthetised patient has no muscle
  * either, so the limit never bites at depth, where the logistic is already
- * below the ceiling; see docs/decisions.md D-23.
+ * below the ceiling; see docs/decisions.md D-25.
  */
 export function simulatedIndex(ratioDb, suppressionRatio, muscleFactor = 1) {
   const arousal = 100 / (1 + Math.exp(-0.14 * (ratioDb + 19.5)));

@@ -1061,7 +1061,7 @@ whatever is on it can be opened. The minute in view moves; it does not grow.
 older signal opens the oldest minute kept instead. The white box and the line
 beside the buttons say so, but a resident could miss it.
 
-## D-23 The index was given a muscle term, so that paralysis can fool it
+## D-25 The index was given a muscle term, so that paralysis can fool it
 
 **Status** settled · **Decided** Steve, 2026-12-31, on a scope card · **Lives in**
 `src/metrics.js` (`simulatedIndex`, `MUSCLE_REF`, `NO_MUSCLE_CEILING`),
@@ -1140,6 +1140,22 @@ second is that the index's spread in a paralysed patient — which is most real
 cases — now runs from about 5 to 47 rather than to 92. That is a real loss of
 resolution at the light end, and it is also what the published failure means.
 
+**A second cost, found after the BIS panel thread checked this against its own
+map (PR 23/D-24).** Their mapping turns an index of 47 into a BIS of 62, which
+sits just outside the 40–60 that the published studies report, and the
+self-consistent fix would be a ceiling near 35, since Shiraishi's regression
+puts BIS 45 at a PSI of about 35. Measuring that exposed something larger. The
+ceiling applies to any muscle-free recording, so with it in place no paralysed
+patient can read above it however light they are, and a real monitor does rise.
+That is not a bug in the shape chosen: no monotone function of one spectral
+ratio can place an awake paralysed volunteer at 47 and a lightly anaesthetised
+paralysed patient at 70, because the volunteer's ratio is the higher of the two.
+Real devices escape it only by blending several subparameters. [measured] at
+ceiling 47, a propofol infusion at 100 µg/kg/min reads 47 against 50 uncapped,
+across seeds 3, 7 and 11; at 55 or 60 nothing in the model moves except the
+paralysed volunteer; at 35, sevoflurane 1.4% falls from 59 to 49 and
+dexmedetomidine from 41 to 35. Put to Steve with those numbers.
+
 **What would change it.** A study of SedLine or PSi under awake paralysis, which
 would replace the extrapolation with evidence and might well put the floor
 somewhere else. A measured relationship between frontalis EMG and any index
@@ -1153,4 +1169,6 @@ also read the 47 as a threshold with some meaning, when it is one cohort's
 lowest BIS values borrowed as a constant. Worse, they could infer the converse:
 that a low index in a paralysed patient means nothing. It usually does mean
 something; what the evidence says is that it cannot be relied on to exclude
-awareness.
+awareness. The sharpest risk is the one in the paragraph above: here a paralysed
+patient who is far too light still reads 47, so a resident who learns to watch
+this number would not see them. The guide's known-failures list says so.

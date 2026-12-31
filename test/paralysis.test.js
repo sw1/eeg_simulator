@@ -6,7 +6,7 @@
  * that nothing cortical moved: every band amplitude and frequency must be
  * untouched by a paralysing dose. Those on sim.epochs check that the measured
  * numbers moved anyway, which is the published failure this models
- * (Schuller 2015, BIS 44-47 in awake volunteers; see docs/decisions.md D-23).
+ * (Schuller 2015, BIS 44-47 in awake volunteers; see docs/decisions.md D-25).
  */
 
 import test from 'node:test';

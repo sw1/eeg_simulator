@@ -339,9 +339,12 @@ half minutes and returns to 91 within about a minute of 4 mg/kg of sugammadex,
 against the 44–47 and the two-stage fall that Schuller 2015 measured on BIS in
 the same experiment. Measured 20–45 Hz power is unchanged by the block (13.9 vs
 13.8 dB), which is the point: the number falls because of what the monitor does
-with muscle, not because the cortex changed. No preset state and no
-anaesthetised reading moved; see docs/decisions.md D-23 for why the term is
-shaped as a ceiling rather than an addition, and for what it cost.
+with muscle, not because the cortex changed. No preset state moved. One drug
+reading did: a propofol infusion at 100 µg/kg/min
+reads 47 against 50 uncapped, because the ceiling applies to any muscle-free
+recording and so bounds every paralysed patient, light or deep. See
+docs/decisions.md D-25 for why the term is shaped as a ceiling rather than an
+addition, why no monotone function avoids that bound, and what it cost.
 
 `DRUGS.ketamine.emgFloor` (0.45 of the awake muscle level, assumption) exists
 only because of this term. Ketamine preserves muscle tone, and without the floor
