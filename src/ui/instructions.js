@@ -65,6 +65,8 @@ export const INSTRUCTIONS = [
       ['ASYM', 'The strip between the two halves. Bars point up when the left side has more power and down when the right has.'],
       ['White columns', 'Epochs of 1.2 seconds rejected as artifact.'],
       ['Black columns', 'Epochs that were mostly flat, with a blue tick at 0 Hz.'],
+      ['Show a BIS monitor', 'Adds a second, smaller monitor underneath with a BIS-style number, its own 40 to 60 band, and the simulated index drawn faintly behind it. Press again to hide it.'],
+      ['BIS derived', 'On that second monitor: the simulated index mapped onto a BIS scale using published measurements of the two indices recorded together. It is not Aspect\'s algorithm. The small number beside it is how far it sits above or below the PSi number.'],
       ['Analog view', 'Swaps the trends for gauges. Press <b>Trend view</b> to swap back.'],
       ['Display settings', 'Sets the upper and lower limits of the color scale in dB, and the top frequency (30 or 40 Hz). This changes the picture only, not the signal.'],
       ['− and +', 'Sets how much time the trends and spectrogram cover: 2, 5, 10, 20 or 60 minutes.'],

@@ -256,6 +256,24 @@ export const GUIDE = [
     ],
   },
   {
+    id: 'two-monitors',
+    title: 'Two monitors, one brain',
+    blocks: [
+      { p: 'Press **Show a BIS monitor** at the foot of the screen and a second, smaller monitor appears under the first, carrying a BIS-style number with its own 40 to 60 target band. Watch the two together through an induction and the lesson arrives on its own: the numbers disagree, the shapes do not.' },
+      { p: 'Three studies put both sensors on the same foreheads. Under propofol, sevoflurane and remimazolam the two indices correlate strongly, predict depth equally well, and are still not interchangeable. The most useful of them, for a simulator, fitted each index to one estimated effect-site concentration in the same 17 patients, which means the concentration can be eliminated and one index mapped onto the other. That map is what drives this panel.' },
+      {
+        list: [
+          '**BIS reads higher through the clinical range.** About 10 points higher on average over a whole case, and the gap here is 16 points where the simulated index reads 40. Most of that is the target bands: 40 to 60 against 25 to 50. A resident who learns one band and reads the other monitor will chase a number that was never wrong.',
+          '**BIS does not go as low.** At the highest concentrations studied, PSI settled near 0 to 2 and BIS near 5 to 9. In this simulator BIS still reaches 0 on a genuinely flat trace, because an isoelectric EEG reads 0 on both, but it lags the index down into suppression.',
+          '**BIS moves first in a patient, but not here.** Its fitted effect-site rate constant was faster, 0.131 against 0.103 per minute, so in a real pair BIS reaches a new level about two minutes sooner. This panel does not reproduce that, and the omission is deliberate: the simulated index wobbles by a point or two from epoch to epoch, and a two-minute lead turns that wobble into a sawtooth larger than the lead itself, while a window long enough to smooth it is longer than the whole transition. Emergence here takes the index from 37 to 70 in about 50 seconds, which is faster than any real one.',
+          '**Muscle lifts BIS more.** BIS weights higher frequencies and has less artifact rejection in front of it, so frontalis activity pushes it up. The measured effect is smaller than its reputation: a few points, largest at intubation and emergence.',
+        ],
+      },
+      { p: 'The spread matters more than the average. Across 994 simultaneous pairs the difference ran from −8 to +30 points, so a single BIS reading cannot be converted into a single PSi reading, in either direction, and nor can this panel. It is here to show that two reasonable algorithms looking at one brain return two different numbers, which is the argument for reading the spectrogram.' },
+      { note: 'This is not Aspect\'s BIS algorithm, and the index it starts from is not Masimo\'s PSi. Both are proprietary, and neither has been reimplemented here. Only the published *relation* between the two indices has been used, so the panel inherits every error in the simulated index and adds its own. The straight line fitted to 994 pairs is carried in the code as a cross-check and the two mappings agree to within 12 points across the range, which is inside the measured limits of agreement and not a validation.' },
+    ],
+  },
+  {
     id: 'cases',
     title: 'Worked cases',
     blocks: [
@@ -334,6 +352,9 @@ export const GUIDE = [
           'Nickalls RWD, Mapleson WW. Age-related iso-MAC charts for isoflurane, sevoflurane and desflurane in man. *Br J Anaesth* 2003;91:170-4. Abstract read. Behind the age-adjusted MAC curve, whose coefficient was not checked against it. [doi](https://doi.org/10.1093/bja/aeg132)',
           'Ebensperger M et al. Impact of age on the reliability of GE Entropy module indices for guidance of maintenance of anaesthesia in adult patients. *Br J Anaesth* 2025;134:1077-87. n = 14,770 aged 18-90, retrospective. Abstract read. The one anchor for arousal becoming more frequent and longer with age. [doi](https://doi.org/10.1016/j.bja.2024.11.050)',
           'Hight DF, Kaiser HA, Sleigh JW, Avidan MS. An updated introduction to electroencephalogram-based brain monitoring during intended general anesthesia. *Can J Anaesth* 2020;67:1858-78. Review, not primary data. Abstract read. [doi](https://doi.org/10.1007/s12630-020-01820-3)',
+          'Soehle M et al. Patient state index vs bispectral index as measures of the electroencephalographic effects of propofol. *Br J Anaesth* 2010;105:172-8. n = 17, propofol to burst suppression and back, twice. Abstract read. Source of both concentration-effect curves, and so of the whole BIS map. [doi](https://doi.org/10.1093/bja/aeq155)',
+          'Soehle M et al. Comparison between bispectral index and patient state index as measures of the electroencephalographic effects of sevoflurane. *Anesthesiology* 2008;109:799-805. n = 22. Abstract read. Shows the same ordering under a volatile, but publishes no curve constants, so nothing here is fitted to it. [doi](https://doi.org/10.1097/ALN.0b013e3181895fd0)',
+          'Shiraishi T et al. Comparison of bispectral index and patient state index during general anesthesia with remimazolam. *BMC Anesthesiol* 2025;25:566. n = 60, 994 simultaneous pairs. **Full text read.** Source of the mean difference, the limits of agreement, the awake pair and the size of the EMG effect. [doi](https://doi.org/10.1186/s12871-025-03464-6)',
           'Masimo. SedLine Sedation Monitor Quick Reference Guide, PLM-10355C. The source for what each displayed number means on the device this screen imitates.',
         ],
       },

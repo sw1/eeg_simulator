@@ -2,6 +2,7 @@ import { FS, CHANNELS } from './generator.js';
 import { Simulation } from './simulation.js';
 import { StateSource, STATES } from './states.js';
 import { Monitor, clockText } from './ui/monitor.js';
+import { BisPanel } from './ui/bis-panel.js';
 import { Decomposition } from './ui/decompose.js';
 import { CasePanel } from './ui/case-panel.js';
 import { FEATURES } from './features.js';
@@ -32,6 +33,7 @@ const source = new StateSource('awake');
 const sim = new Simulation({ source, seed: Date.now() % 1e9 });
 newCase(sim, source);
 const monitor = new Monitor(sim);
+const bisPanel = new BisPanel(sim, monitor);
 const waves = new Decomposition(sim);
 cursor = sim.n;
 
@@ -172,6 +174,9 @@ function zoom(step) {
   monitor.settings.windowMin = WINDOWS[Math.max(0, Math.min(WINDOWS.length - 1, i))];
   $('window').textContent = `${monitor.settings.windowMin} min`;
 }
+$('bis-show').addEventListener('click', () => bisPanel.show(!bisPanel.on));
+bisPanel.show(false);
+
 $('zoom-in').addEventListener('click', () => zoom(-1));
 $('zoom-out').addEventListener('click', () => zoom(1));
 zoom(0);
@@ -309,6 +314,7 @@ function frame(now) {
   closeup.draw(waves.channel);
   monitor.look = closeup.span;
   monitor.draw(cursor);
+  bisPanel.draw();
   waves.draw(cursor);
   requestAnimationFrame(frame);
 }
