@@ -37,6 +37,29 @@ const IV = [
     key: 'remifentanil', bolus: 1, unit: 'µg/kg',
     rate: 0.25, rateUnit: 'µg/kg/min', rateMin: 0, rateMax: 1, rateStep: 0.05,
   },
+  // The blocking drugs change no band in the model, only the muscle and the
+  // blinks, which is exactly the point of having them here. Infusion ranges
+  // are the usual maintenance ones.
+  {
+    key: 'rocuronium', bolus: 0.6, unit: 'mg/kg',
+    rate: 10, rateUnit: 'µg/kg/min', rateMin: 0, rateMax: 15, rateStep: 1,
+  },
+  {
+    key: 'suxamethonium', bolus: 1, unit: 'mg/kg',
+    rate: 50, rateUnit: 'µg/kg/min', rateMin: 0, rateMax: 100, rateStep: 10,
+  },
+  {
+    key: 'vecuronium', bolus: 0.1, unit: 'mg/kg',
+    rate: 1.5, rateUnit: 'µg/kg/min', rateMin: 0, rateMax: 2, rateStep: 0.5,
+  },
+  {
+    key: 'cisatracurium', bolus: 0.15, unit: 'mg/kg',
+    rate: 1.5, rateUnit: 'µg/kg/min', rateMin: 0, rateMax: 3, rateStep: 0.5,
+  },
+  {
+    key: 'sugammadex', bolus: 4, unit: 'mg/kg',
+    rate: 100, rateUnit: 'µg/kg/min', rateMin: 0, rateMax: 100, rateStep: 50,
+  },
 ];
 
 const VOLATILES = [

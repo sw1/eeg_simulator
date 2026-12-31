@@ -310,6 +310,64 @@ nitrous oxide, like ketamine, is not associated with the alpha-spindle plus
 slow-wave pattern; Sebel 1981 found it did not change the fentanyl EEG. All band
 values are assumptions.
 
+### Neuromuscular blocking drugs, and the muscle term in the index
+
+Rocuronium, vecuronium, cisatracurium and suxamethonium have every band value
+set to zero, tagged `opinion`: a quaternary ammonium compound does not cross the
+blood-brain barrier in any clinically meaningful amount, so there is no cortical
+effect to tabulate. The six zeros are a single shared object, `ZERO_BANDS`, so a
+later edit cannot change all five drugs at once by accident.
+
+What they do change is the recording. `block`, a Hill curve on the summed
+effect-site exposure (`BLOCK.c50` 0.45, `BLOCK.hill` 3.5, both assumptions),
+multiplies the `emg` and `blink` parameters and nothing else. `refBolus` is the
+ordinary intubating dose for each drug, so `ce = 1` means an intubating dose at
+its peak; `tHalfKe0` comes from the published time to maximum block at that dose
+and `tHalfElim` from its clinical duration, both as single exponentials standing
+in for a real NMB model, so both are tagged `assumption`.
+
+Sugammadex is modelled as a reversal agent that removes the aminosteroids from
+that sum and leaves suxamethonium and cisatracurium alone, which is worth
+demonstrating once in teaching.
+
+The index gained a second term for this work (`src/metrics.js`,
+`NO_MUSCLE_CEILING` 47 and `MUSCLE_REF` 25, both hand-set). With no detected
+muscle the index cannot read above 47 however fast the EEG is, and the limit
+lifts as muscle returns. Measured on this branch, an awake 34-year-old given
+0.6 mg/kg of rocuronium falls from 92 to 75 to 57 to 47 over about two and a
+half minutes and returns to 91 within about a minute of 4 mg/kg of sugammadex,
+against the two-stage fall that Schuller 2015 measured on BIS in the same
+experiment, whose lowest values were 44 and 47. Our fall is one sigmoid and
+theirs was a step to about 80, a plateau and then a sharp second drop; the shape
+is a known mismatch, recorded in D-25 and in the guide. Measured 20–45 Hz power is unchanged by the block (13.9 vs
+13.8 dB), which is the point: the number falls because of what the monitor does
+with muscle, not because the cortex changed. No preset state moved. One drug
+reading did: a propofol infusion at 100 µg/kg/min
+reads 47 against 50 uncapped, because the ceiling applies to any muscle-free
+recording and so bounds every paralysed patient, light or deep. See
+docs/decisions.md D-25 for why the term is shaped as a ceiling rather than an
+addition, why no monotone function avoids that bound, and what it cost.
+
+`DRUGS.ketamine.emgFloor` (0.45 of the awake muscle level, assumption) exists
+only because of this term. Ketamine preserves muscle tone, and without the floor
+the ceiling would have read an unparalysed ketamine patient the way it reads a
+paralysed awake one. It is the least defensible number added here. Vereecke 2006 (n = 42,
+randomised to ketamine, rocuronium, both or neither under steady-state propofol
+and remifentanil; abstract read, full text paywalled) says the mechanism is
+wrong: rocuronium alone lowered BIS, ketamine alone did not change it, and the
+two together stopped the rocuronium fall, so ketamine's effect on a monitor is
+cortical and survives paralysis. The floor therefore gets an unparalysed
+ketamine patient right by the wrong route and a paralysed one wrong, which is a
+known failure in the guide. It is also
+squeezed from both sides: too low and the ceiling drags the ketamine cases down,
+too high and the muscle veto in the fast-activity detector
+(`src/features.js`, `muscleRatio`) stops marking ketamine's fast activity,
+because muscle above 50 Hz is exactly what that veto looks for. At 0.45 the
+measured EMG is about 12–15%, ketamine alone reads 74–77 where it read 88–90
+before this work, the adjunct dose reads 63 against 38 for the volatile alone,
+and the fast-activity marker still fires. Paralyse a ketamine patient and the
+index falls to 47 like anyone else's, which nobody has published.
+
 ## Patient variables
 
 | parameter | value | src |

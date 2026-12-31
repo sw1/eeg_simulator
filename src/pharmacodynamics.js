@@ -39,7 +39,8 @@ import {
   AROUSAL,
   SUPPRESSION,
   SENSITIVITY,
-  DEEP_ALPHA_ROLLOFF
+  DEEP_ALPHA_ROLLOFF,
+  BLOCK
 } from './drug-parameters.js';
 
 const LN2 = Math.LN2;
@@ -402,6 +403,9 @@ export function createPharmacodynamics(spec = {}) {
     let eOpioid = 0; // antinociception, which blunts a noxious stimulus
     let eOpioidEeg = 0; // the far smaller hypnotic action, which moves the bands
     let eOther = 0; // nitrous oxide and anything else non-GABAergic
+    let ceSteroidal = 0; // rocuronium and vecuronium, which sugammadex reverses
+    let ceOtherNmb = 0; // suxamethonium and cisatracurium, which it does not
+    let eReversal = 0;
     const gabaWeights = [];
     const opioidWeights = [];
     const detail = {};
@@ -439,11 +443,26 @@ export function createPharmacodynamics(spec = {}) {
         const eEeg = effectFromCe(ce / drug.eegRefMultiple.value);
         eOpioidEeg += eEeg;
         opioidWeights.push({ drug, e: eEeg });
+      } else if (drug.nmb) {
+        // Exposures add: suxamethonium then rocuronium is deeper block, not a
+        // new kind of it.
+        if (drug.nmb.steroidal) ceSteroidal += ce;
+        else ceOtherNmb += ce;
+      } else if (drug.reversal) {
+        eReversal = Math.max(eReversal, effectFromCe(ce));
       } else {
         eOther += effectFromCe(ce);
       }
     }
     const eGaba = effectFromCe(ceGaba);
+
+    // 1b. Neuromuscular block, which changes the recording and not the brain.
+    //     Sugammadex encapsulates the aminosteroids only, so it takes
+    //     rocuronium and vecuronium out of the sum and leaves the rest.
+    const ceBlock =
+      ceSteroidal * (1 - clamp(eReversal, 0, 1)) + ceOtherNmb;
+    const blockHill = Math.pow(ceBlock / BLOCK.c50.value, BLOCK.hill.value);
+    const block = ceBlock > 0 ? blockHill / (1 + blockHill) : 0;
 
     // 2. Noxious stimulus, blunted by opioid.
     const raw = stimulusAt(events, t);
@@ -573,18 +592,28 @@ export function createPharmacodynamics(spec = {}) {
       background: AWAKE_BASELINE.background * (1 - 0.6 * sedation) * ampFactor,
       spindle,
       suppression: clamp(suppression, 0, 1),
+      // Block multiplies both, and nothing else. A paralysed patient grimaces
+      // at nothing and blinks at nothing, however awake they are and however
+      // hard the surgeon is pulling.
       emg: clamp(
-        AWAKE_BASELINE.emg * (1 - sedation) + AROUSAL.emgGain.value * raw.emg,
+        Math.max(
+          AWAKE_BASELINE.emg * (1 - sedation) + AROUSAL.emgGain.value * raw.emg,
+          // ketamine holds muscle tone up; see DRUGS.ketamine.emgFloor
+          AWAKE_BASELINE.emg *
+            DRUGS.ketamine.emgFloor.value *
+            Math.min(1, eKetamine)
+        ) *
+          (1 - block),
         0,
         1
       ),
-      blink: clamp(AWAKE_BASELINE.blink * (1 - 1.6 * sedation), 0, 1),
+      blink: clamp(AWAKE_BASELINE.blink * (1 - 1.6 * sedation) * (1 - block), 0, 1),
       /**
        * Not part of the generator's contract: effect-site exposure per drug, a
        * sedation score and the stimulus, so the UI can label what it is
        * showing and the tests can assert on the kinetics directly.
        */
-      detail: { ce: detail, sedation, stimulus, ceGaba }
+      detail: { ce: detail, sedation, stimulus, ceGaba, block }
     };
   }
 

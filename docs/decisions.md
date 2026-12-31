@@ -1156,3 +1156,160 @@ from 17 premedicated patients aged 18 to 65 on a device the SedLine has since
 replaced, and the measured spread between real monitors was 38 points wide.
 The panel says so, and the Teaching guide says it again, but the number is large
 and the caveat is small print.
+
+---
+
+## D-25 The index was given a muscle term, so that paralysis can fool it
+
+**Status** settled · **Decided** Steve, 2026-12-31, on a scope card · **Lives in**
+`src/metrics.js` (`simulatedIndex`, `MUSCLE_REF`, `NO_MUSCLE_CEILING`),
+`src/drug-parameters.js` (the five blocking drugs, `BLOCK`,
+`DRUGS.ketamine.emgFloor`), `src/pharmacodynamics.js`, `test/paralysis.test.js`,
+PR for the paralytics
+
+**Question.** Rocuronium was asked for, together with whatever the literature
+says paralytics do to a processed EEG monitor. The literature is unanimous and
+the model could not reproduce any of it. Should the index be changed so that it
+can?
+
+**Evidence.**
+
+- [published] In ten fully conscious volunteers given suxamethonium or
+  rocuronium, with responsiveness confirmed by isolated forearm, BIS fell in two
+  stages — an immediate step to about 80, then a sharp drop several minutes later
+  — reaching lowest values of 44 and 47 on the two monitor versions, with periods
+  below 60 for several minutes in some subjects, and no recovery until movement
+  returned (Schuller 2015 Br J Anaesth, abstract read). 44 and 47 are nadirs, not
+  a level the index held, and the ceiling here treats a nadir as a floor. The same recordings replayed to a GE Entropy gave State Entropy
+  below 60 in eight of nine rocuronium trials (Schuller 2023, abstract read), and
+  to a Conox gave qCON below 60 in fifteen of nineteen (Schuller 2025, abstract
+  read). An earlier three-volunteer study saw BIS reach 33, and 9 on a repeat
+  (Messner 2003, abstract read). Adding recorded EMG back onto anaesthetised EEG
+  raises the indices again (Lichtenfeld 2024, abstract read).
+- [published] The editorial this work started from makes the mechanism explicit
+  and shows it: its figure 1 puts a conscious volunteer paralysed with rocuronium
+  beside a patient under 2% sevoflurane, and the two spectrograms look alike
+  (Schuller et al. Br J Anaesth, advance access 5 December 2026, full text read).
+- [measured] The model could not show any of it. Awake, muscle carries only 7.1%
+  of the 20–45 Hz power in this signal; brain beta and gamma carry 92.4%. So
+  removing the muscle drops that band by 0.3 dB and the index by 0.4 points,
+  from 92.0 to 91.6 across seeds 1, 7 and 13. Reaching 46 through the existing
+  ratio alone would need an 18 dB fall.
+- [measured] Absolute fast power cannot separate the two cases that must be
+  separated. Awake-and-paralysed measures 13.8 dB over 20–45 Hz; ketamine as the
+  sole agent measures 14.2–15.7 dB. Any rule built on how much fast power there
+  is would treat them alike, and real monitors do not: BIS stays high under
+  ketamine.
+- [hand-set] Nobody has published this test on a SedLine, and no one has
+  published a dose–response curve from frontalis EMG to any index.
+
+**Options.** (1) Leave the index alone and teach the lesson from the spectrogram
+only; nothing to recalibrate, but the model shows the opposite of what is
+published. (2) Give the index an explicit muscle term. (3) Also cut the awake
+beta and gamma amplitudes so that muscle really carries most awake fast power,
+which is what the editorial describes, but which rewrites the awake preset every
+age and drug number is calibrated against.
+
+**Decision.** Option 2, chosen by Steve on the card. The term is a ceiling, not
+an addend: with no detected muscle the index cannot read above 47 however fast
+the EEG is, and the ceiling lifts to 100 as measured EMG rises to 25%. A ceiling
+was the only shape that satisfies three anchors at once. An addend would have
+had to be subtracted from the base curve to keep the awake preset at 92, which
+would have pulled every anaesthetised reading down with it; a ceiling never
+bites at depth, because the ratio has already put the number below it. Measured
+after the change: an awake 34-year-old given 0.6 mg/kg of rocuronium reads 92,
+75, 57, 47 over two and a half minutes, which is the published two-stage fall,
+and no preset state moved at all (awake 91.9, induction 35.2, surgical 35.2,
+burst 9.5, emergence 91.9, each identical to its uncapped value).
+
+Two consequences had to be paid for, and they are ours, not Steve's. The first
+is `DRUGS.ketamine.emgFloor`: the ceiling broke both ketamine integration tests,
+because the model's sedation term had ketamine abolishing muscle, which the drug
+does not do. Ketamine preserving and raising muscle tone is standard
+pharmacology, and EMG is part of why an index reads high under ketamine, so a
+floor was added at 0.45 of the awake muscle level. The size of that floor is
+calibration to ourselves, squeezed between two of our own thresholds: raising it
+to 0.75 restored the old readings but silenced the fast-activity marker under
+ketamine, because that detector vetoes a fast-power call when there is muscle
+above 50 Hz, which is the right rule and was simply never exercised before.
+At 0.45 the measured EMG is 12–15%, the marker fires, the adjunct dose reads 63
+against 38, and ketamine alone reads 74–77 where it read 88–90 before this work:
+the ceiling is holding it down a little, and that is a real change to a
+previously settled number. The
+second is that the index's spread in a paralysed patient — which is most real
+cases — now runs from about 5 to 47 rather than to 92. That is a real loss of
+resolution at the light end, and it is also what the published failure means.
+
+**A second cost, found after the BIS panel thread checked this against its own
+map (PR 23/D-24).** That check began from a misreading, theirs and then ours:
+44 and 47 are the lowest values two BIS monitor versions reached, not a band the
+index sat in, and most of the recorded time was above 60. So there was never a
+range for a derived BIS of 62 to fall outside of, and the suggestion of a
+ceiling near 44, or of 35 via Shiraishi's regression, was withdrawn. What
+remains from it are two real findings. The first is the shape: our fall is one
+sigmoid over two and a half minutes, and theirs was an immediate step to about
+80, a plateau of minutes, then a sharp second drop. Nobody has explained the
+plateau, so nothing was invented to reproduce it, and it is now a known failure
+in the guide. The second is larger. The
+ceiling applies to any muscle-free recording, so with it in place no paralysed
+patient can read above it however light they are, and a real monitor does rise.
+That is not a bug in the shape chosen: no monotone function of one spectral
+ratio can place an awake paralysed volunteer at 47 and a lightly anaesthetised
+paralysed patient at 70, because the volunteer's ratio is the higher of the two.
+Real devices escape it only by blending several subparameters. [measured] at
+ceiling 47, a propofol infusion at 100 µg/kg/min reads 47 against 50 uncapped,
+across seeds 3, 7 and 11; at 55 or 60 nothing in the model moves except the
+paralysed volunteer; at 35, sevoflurane 1.4% falls from 59 to 49 and
+dexmedetomidine from 41 to 35. Put to Steve with those numbers.
+
+**A third finding, from looking for better evidence for the floor at Steve's
+ask (2026-12-31).** [published] Vereecke HEM et al, *Anesthesiology*
+2006;105:1122-34 (n = 42, randomised to control, ketamine, rocuronium, or both,
+during steady-state propofol and remifentanil; abstract read, full text
+paywalled) is the one study found that separates a muscle effect from a cortical
+one. Rocuronium alone lowered BIS, the A-Line AEP index and response entropy,
+but not state entropy. Ketamine alone did not change BIS or AAI and raised both
+entropies. Given together, BIS did not fall as it had with rocuronium alone.
+Their conclusion is that the monitors' response to ketamine is not affected by
+simultaneous rocuronium.
+
+Two things follow, both against us. Ketamine's effect on a monitor is cortical,
+not muscular, so `emgFloor` reaches the right reading for an unparalysed
+ketamine patient by the wrong route, and reaches the wrong reading for a
+paralysed one: here the ceiling takes them to 47, where Vereecke implies the
+number holds up. And their rocuronium arm lowered BIS in patients already
+anaesthetised, where `test/paralysis.test.js` asserts that a sevoflurane case
+reads within 5 points paralysed or not; the direction disagrees, and the
+abstract does not give the size, so the test was left as a record of what this
+model does rather than rewritten to a number nobody has.
+
+The floor stays, because the alternative is a paralysed ketamine patient reading
+47 *and* an unparalysed one reading 47, which is wrong twice. Fixing it properly
+needs a feature this index does not have: measured 20–45 Hz power is 13.8 dB in
+an awake paralysed volunteer and 14.2–15.7 dB under ketamine, so no rule built
+on this one ratio can separate them. Real devices separate them with
+subparameters that are not published.
+
+**Cross-reference to D-24.** The gap is wider than this entry alone says. Nobody
+has run the awake-paralysis experiment on a SedLine, and the BIS panel's map
+between the two indices is anchored on Soehle 2010, whose PSI came from a
+Hospira PSA 4000, the device the SedLine replaced. So neither the failure
+modelled here nor the translation of it to a second panel has ever been
+measured on the monitor this simulator imitates.
+
+**What would change it.** A study of SedLine or PSi under awake paralysis, which
+would replace the extrapolation with evidence and might well put the floor
+somewhere else. A measured relationship between frontalis EMG and any index
+would replace both constants. If Steve's review of the presets lowers the awake
+beta and gamma amplitudes, option 3 arrives by the back door and the ceiling
+should be re-examined rather than left stacked on top of it.
+
+**Residual risk.** A resident could take away "paralysis makes the index read
+low" as a fact about SedLine specifically, which nobody has shown. They could
+also read the 47 as a threshold with some meaning, when it is one cohort's
+lowest BIS values borrowed as a constant. Worse, they could infer the converse:
+that a low index in a paralysed patient means nothing. It usually does mean
+something; what the evidence says is that it cannot be relied on to exclude
+awareness. The sharpest risk is the one in the paragraph above: here a paralysed
+patient who is far too light still reads 47, so a resident who learns to watch
+this number would not see them. The guide's known-failures list says so.
