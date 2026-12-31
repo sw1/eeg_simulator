@@ -3,6 +3,7 @@ import { BAND_KEYS, resolveParams } from './params.js';
 import { FS, CHANNELS, COMPONENTS, EegGenerator } from './generator.js';
 import { Metrics, EPOCH_S, WINDOW_S } from './metrics.js';
 import { FeatureDetector } from './features.js';
+import { BisTrend } from './bis.js';
 
 const BLOCK = 25; // params are refreshed every 0.1 s
 const EPOCH_N = Math.round(EPOCH_S * FS);
@@ -21,6 +22,7 @@ export class Simulation {
     this.generator = new EegGenerator({ seed });
     this.metrics = new Metrics();
     this.detector = new FeatureDetector();
+    this.bis = new BisTrend();
     this.features = []; // patterns measured in the newest epoch
     this.n = 0; // samples made so far
     this.debt = 0;
@@ -111,6 +113,7 @@ export class Simulation {
       left: Float32Array.from(m.left.power.subarray(0, keep)),
       right: Float32Array.from(m.right.power.subarray(0, keep)),
     });
+    this.epochs.at(-1).bis = this.bis.push(m.index, m.emg);
     this.epochCount += 1;
     if (this.epochs.length > MAX_EPOCHS) this.epochs.shift();
   }

@@ -65,8 +65,9 @@ button[aria-pressed=true] { background: var(--accent); border-color: var(--accen
 :focus-visible { outline: 3px solid #e2711d; outline-offset: 2px; }
 
 /* the monitor */
+.monitors { position: sticky; top: 12px; }
 .device {
-  position: sticky; top: 12px; background: #0b0c0d; color: #d9dde0;
+  background: #0b0c0d; color: #d9dde0;
   border: 10px solid #23282b; border-radius: 14px; overflow: hidden;
 }
 .device button {
@@ -101,6 +102,10 @@ button[aria-pressed=true] { background: var(--accent); border-color: var(--accen
 .nums span, .well span { color: var(--gold); font-size: 13px; line-height: 1.1; width: 38px; }
 .nums i { font-style: normal; }
 .well { display: grid; grid-template-columns: repeat(3, 1fr); padding: 6px 0; }
+.device.bis { margin-top: 14px; }
+.device.bis .params { grid-template-columns: minmax(0, 1fr) 148px; }
+.device.bis .nums { grid-template-rows: 86px 44px; }
+#bis-trend { height: 130px; }
 .well div { justify-content: center; }
 .bar.bottom { justify-content: space-between; background: #17191a; }
 .zoom { display: flex; align-items: center; gap: 4px; }
@@ -211,7 +216,7 @@ button[aria-pressed=true] { background: var(--accent); border-color: var(--accen
 
 @media (max-width: 1100px) {
   main { grid-template-columns: minmax(0, 1fr); }
-  .device { position: relative; top: 0; max-width: 560px; width: 100%; margin: 0 auto; }
+  .monitors { position: relative; top: 0; max-width: 560px; width: 100%; margin: 0 auto; }
 }
 @media (max-width: 640px) {
   header { padding-inline: 12px; }
