@@ -50,6 +50,12 @@ export const LEAD_S = (1 / PSI_CURVE.ke0 - 1 / BIS_CURVE.ke0) * 60; // ~124 s
 // 1.1 -> 5.6, emergence 10.2 -> 12.6, and intraoperative the other way. So the
 // direction is measured and small; the size here, and tying it to this
 // simulator's own EMG percentage, is an assumption.
+//
+// This is only the DIFFERENCE between the two devices, not the whole effect of
+// muscle on a depth index. Whatever the simulated index itself does with EMG
+// arrives here already in the index, and this adds BIS's extra sensitivity on
+// top of it. Keep that in mind before tuning this number: if the index gains a
+// muscle term of its own, this one does not need to grow with it.
 export const EMG_GAIN = 4; // index points at EMG 100
 export const EMG_FLOOR = 40; // below this, no lift; Shiraishi's "high EMG" mark
 
