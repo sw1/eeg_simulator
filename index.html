@@ -21,6 +21,7 @@
 
 <div id="panel-simulator" role="tabpanel" aria-labelledby="tab-simulator">
 <main>
+  <div class="monitors">
   <section class="device" aria-label="Simulated EEG monitor">
     <div class="bar top">
       <span class="pill sim">SIMULATED</span>
@@ -55,6 +56,7 @@
     <canvas id="dsa" role="img" aria-label="Density spectral array, left side above and right side mirrored below"></canvas>
     <div class="bar bottom">
       <button id="settings-open" type="button">Display settings</button>
+      <button id="bis-show" type="button" aria-pressed="false" aria-controls="bis-device">Show a BIS monitor</button>
       <span class="zoom">
         <button id="zoom-in" type="button" aria-label="Show a shorter time window">−</button>
         <output id="window"></output>
@@ -72,6 +74,31 @@
       <button id="settings-close" type="button">Done</button>
     </div>
   </section>
+
+  <section id="bis-device" class="device bis" aria-label="Simulated BIS monitor" hidden>
+    <div class="bar top">
+      <span class="pill sim">DERIVED</span>
+      <span class="brand">BIS-style index</span>
+    </div>
+    <div class="params">
+      <canvas id="bis-trend" role="img" aria-label="Trend of the derived BIS-style index, with the simulated index behind it"></canvas>
+      <div class="nums">
+        <div class="big"><b id="bis-num">--</b><span><i>60<br>40</i><br>BIS<br>derived</span></div>
+        <div><b id="bis-gap">--</b><span>vs<br>PSi</span></div>
+      </div>
+    </div>
+    <p class="note">Not Aspect's BIS, and the index it comes from is not Masimo's
+      PSi. Both algorithms are secret. What is taken from the literature is the
+      relation between the two: in 17 patients given propofol, PSI and BIS were
+      recorded together and each fitted to the same effect-site concentration, so
+      one index can be mapped onto the other. BIS reads higher through most of the
+      range, settles near 8 rather than 0 at deep levels, and is lifted a little by
+      muscle activity. Its usual target is 40 to 60
+      against 25 to 50 for PSi, which is most of why the two panels look as if they
+      disagree. A real pair of monitors on one patient differed by anywhere from
+      −8 to +30 points.</p>
+  </section>
+  </div>
 
   <div class="teach">
     <section class="case" aria-label="Patient state">

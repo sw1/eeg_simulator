@@ -1061,6 +1061,104 @@ whatever is on it can be opened. The minute in view moves; it does not grow.
 older signal opens the oldest minute kept instead. The white box and the line
 beside the buttons say so, but a resident could miss it.
 
+---
+
+## D-24 The BIS panel maps our index through two published curves, not a new algorithm
+
+**Status** settled · **Decided** Steve, 2026-12-31, on a card offering three
+mappings; the clamps, the lead cap and the EMG size are ours · **Lives in**
+`src/bis.js`, `src/ui/bis-panel.js`, `src/simulation.js`
+
+**Question.** Steve asked for a BIS trend as a separate monitor, based on
+literature correlating BIS with SedLine's PSI. BIS's algorithm is proprietary,
+so nothing here can compute BIS. What should the second number be derived from?
+
+**Evidence.** Three studies recorded both indices on the same patients.
+
+- [published, **full text read**] Soehle 2010 (*Br J Anaesth* 105:172-8),
+  propofol in 17 patients driven to burst suppression and back, twice, with both
+  indices fitted to one estimated effect-site concentration by NONMEM. Typical
+  values: PSI E0 89.3, Emax 1.9, Ce50 1.38 µg/ml, gamma 1.6, ke0 0.103/min; BIS
+  92.3, 8.6, 1.92, 1.48, 0.131/min. Pk 0.87 and 0.86, so neither predicted depth
+  better. PSI was 10 to 15 points below BIS at high concentrations. Its own
+  equation is `E = E0 + (Emax - E0) * Ce^g / (Ce50^g + Ce^g)`, with
+  `dCe/dt = (Cpl - Ce) * ke0` and plasma from the Schnider model; that is the
+  equation implemented, not a reconstruction.
+- [published, full text read] Three limits in the same paper's methods, found
+  only on reading it in full, each of which this map inherits: the PSI came from
+  a **Hospira PSA 4000 running release 3.00.09**, the predecessor device to the
+  SedLine, and the BIS from an A-2000 XP; every patient received **oral
+  midazolam 7.5 mg** 45 min before induction, so the exposure is propofol on a
+  benzodiazepine premed rather than propofol alone; and **age was restricted to
+  18-65, mean 36 (SD 12)**.
+- [published, full text read] Shiraishi 2025 (*BMC Anesthesiol* 25:566),
+  remimazolam, 60 adults, 994 simultaneous pairs: r 0.89,
+  PSI = 0.936 x BIS − 7.26, R² 0.79, mean BIS − PSI +10.9, limits of agreement
+  −7.8 to +29.5. The gap was smallest awake and largest at intubation and
+  emergence; the EMG effect on it was a few points, not tens.
+- [published, abstract read] Soehle 2008 (*Anesthesiology* 109:799-805),
+  sevoflurane, 22 patients: same ordering, BIS faster, PSI using more of its
+  range, equal Pk. No curve constants published, so nothing is fitted to it.
+- [measured] Running our index through the PSI curve and out of the BIS curve
+  gives BIS 56 at index 40, 46 at 30 and 22 at 10. The straight line gives 50.5,
+  39.8 and 18.4. The two disagree by at most 12 points across the range, which
+  is inside Shiraishi's limits of agreement.
+
+**Options.** (1) The two concentration-effect curves back to back, with a lead
+and an EMG term. (2) Shiraishi's straight line alone. (3) A second index
+computed from the signal with its own band weighting.
+
+**Decision.** Option 1, Steve's pick. Soehle is the only source that fitted both
+indices to one drug concentration, so eliminating the concentration is a sourced
+operation rather than an assumed one, and it carries the floor and the lead,
+which a straight line cannot. Option 3 was rejected because any band weighting we
+chose would be invented and would read as a real BIS.
+
+**Ours, inside that.** Above PSI's E0 of 89.3 and below its Emax of 1.9 the
+curves say nothing, so both ends are straight lines, to 100 at 100 and to 0 at 0;
+the upper anchor was checked against Shiraishi's awake pair (PSI 90.8, BIS 93.5)
+and lands within 2 points. The EMG lift is 4 points at EMG 100, starting at 40,
+which is Shiraishi's own cut-off; the direction and the smallness are measured,
+the size and the scaling are not.
+
+**Dropped after measuring, although it was in the approved scope.** The ke0
+difference was to be applied as a 124 s lead on the index's own slope, so that
+BIS turned first. It does not survive contact with the model.
+
+- [measured] At steady surgical depth the simulated index has an SD of 1.6
+  points. A 124 s lead on a slope taken over 10 s gives the derived number an SD
+  of 28 points, over 30 s 13 points, over 60 s 5.6. Only a 120 s window is quiet
+  (0.9), and the mean is unbiased throughout, so this is noise and nothing else.
+- [measured] With that 120 s window the lead vanishes on the transitions it was
+  meant for: through an emergence, the panel crossed 70 six seconds before the
+  unled map and crossed 55 three seconds after it.
+- [measured] Emergence here moves the index from 37 to 70 in about 50 s, so a
+  124 s lead is longer than the whole transition and would put BIS at the end
+  state before the change began.
+
+So BIS follows the index with no lead. The constant stays in `src/bis.js`, used
+by nothing, with the measurements beside it, and the Teaching guide states the
+omission rather than the behaviour.
+
+**What would change it.** A study that fits both indices to a volatile or to
+propofol with an opioid, which is what the simulator mostly runs, or one that
+uses a SedLine rather than the PSA 4000. For the lead, slower state transitions
+and a steadier index: both faults are the model's, not the patients'. A
+published map in the elderly would matter more still: Soehle excluded anyone
+over 65 and averaged 36, Shiraishi averaged 48.9, so nobody in either study was
+the age of the cases this simulator is most used for, and our index already
+carries a separate age term.
+
+**Residual risk.** A resident could read the second panel as a real BIS and
+conclude that this simulator predicts what their BIS monitor will show. It will
+not: the map inherits every error in the simulated index, adds a calibration
+from 17 premedicated patients aged 18 to 65 on a device the SedLine has since
+replaced, and the measured spread between real monitors was 38 points wide.
+The panel says so, and the Teaching guide says it again, but the number is large
+and the caveat is small print.
+
+---
+
 ## D-25 The index was given a muscle term, so that paralysis can fool it
 
 **Status** settled · **Decided** Steve, 2026-12-31, on a scope card · **Lives in**
