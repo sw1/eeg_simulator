@@ -1164,6 +1164,34 @@ across seeds 3, 7 and 11; at 55 or 60 nothing in the model moves except the
 paralysed volunteer; at 35, sevoflurane 1.4% falls from 59 to 49 and
 dexmedetomidine from 41 to 35. Put to Steve with those numbers.
 
+**A third finding, from looking for better evidence for the floor at Steve's
+ask (2026-12-31).** [published] Vereecke HEM et al, *Anesthesiology*
+2006;105:1122-34 (n = 42, randomised to control, ketamine, rocuronium, or both,
+during steady-state propofol and remifentanil; abstract read, full text
+paywalled) is the one study found that separates a muscle effect from a cortical
+one. Rocuronium alone lowered BIS, the A-Line AEP index and response entropy,
+but not state entropy. Ketamine alone did not change BIS or AAI and raised both
+entropies. Given together, BIS did not fall as it had with rocuronium alone.
+Their conclusion is that the monitors' response to ketamine is not affected by
+simultaneous rocuronium.
+
+Two things follow, both against us. Ketamine's effect on a monitor is cortical,
+not muscular, so `emgFloor` reaches the right reading for an unparalysed
+ketamine patient by the wrong route, and reaches the wrong reading for a
+paralysed one: here the ceiling takes them to 47, where Vereecke implies the
+number holds up. And their rocuronium arm lowered BIS in patients already
+anaesthetised, where `test/paralysis.test.js` asserts that a sevoflurane case
+reads within 5 points paralysed or not; the direction disagrees, and the
+abstract does not give the size, so the test was left as a record of what this
+model does rather than rewritten to a number nobody has.
+
+The floor stays, because the alternative is a paralysed ketamine patient reading
+47 *and* an unparalysed one reading 47, which is wrong twice. Fixing it properly
+needs a feature this index does not have: measured 20–45 Hz power is 13.8 dB in
+an awake paralysed volunteer and 14.2–15.7 dB under ketamine, so no rule built
+on this one ratio can separate them. Real devices separate them with
+subparameters that are not published.
+
 **What would change it.** A study of SedLine or PSi under awake paralysis, which
 would replace the extrapolation with evidence and might well put the floor
 somewhere else. A measured relationship between frontalis EMG and any index

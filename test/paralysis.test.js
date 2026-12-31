@@ -136,7 +136,10 @@ test('ketamine keeps its muscle, so the index still reads high', () => {
   assert.ok(ketamine.avg('index') > 70, `ketamine index ${ketamine.avg('index')}`);
   assert.ok(ketamine.avg('emg') > 8, `ketamine EMG ${ketamine.avg('emg')}`);
 
-  // paralyse the same patient and the number falls like anyone else's
+  // KNOWN FAILURE, asserted so that a change to it is deliberate. Paralyse the
+  // same patient and the number falls like anyone else's, where Vereecke 2006
+  // found ketamine's effect on BIS survives rocuronium. Separating the two
+  // needs a feature this index does not have; see docs/decisions.md D-25.
   const blocked = run({
     doses: [
       { kind: 'bolus', drug: 'ketamine', dose: 1.5, t: 60 },

@@ -351,7 +351,14 @@ addition, why no monotone function avoids that bound, and what it cost.
 `DRUGS.ketamine.emgFloor` (0.45 of the awake muscle level, assumption) exists
 only because of this term. Ketamine preserves muscle tone, and without the floor
 the ceiling would have read an unparalysed ketamine patient the way it reads a
-paralysed awake one. It is the least defensible number added here, and it is
+paralysed awake one. It is the least defensible number added here. Vereecke 2006 (n = 42,
+randomised to ketamine, rocuronium, both or neither under steady-state propofol
+and remifentanil; abstract read, full text paywalled) says the mechanism is
+wrong: rocuronium alone lowered BIS, ketamine alone did not change it, and the
+two together stopped the rocuronium fall, so ketamine's effect on a monitor is
+cortical and survives paralysis. The floor therefore gets an unparalysed
+ketamine patient right by the wrong route and a paralysed one wrong, which is a
+known failure in the guide. It is also
 squeezed from both sides: too low and the ceiling drags the ketamine cases down,
 too high and the muscle veto in the fast-activity detector
 (`src/features.js`, `muscleRatio`) stops marking ketamine's fast activity,
