@@ -5,12 +5,25 @@
 // Masimo's PSi: both are proprietary. What comes from the literature is the
 // RELATION between the two indices, and only that.
 //
-// Soehle 2010 (Br J Anaesth 105:172-8, doi:10.1093/bja/aeq155) infused propofol
-// in 17 patients to burst suppression and back, twice, recording PSI and BIS
-// simultaneously, then fitted each index to one estimated effect-site
-// concentration by NONMEM. Because both sigmoids share that concentration
-// axis, eliminating the concentration maps one index onto the other. Those
-// typical values are the only numbers here tagged measured.
+// Soehle 2010 (Br J Anaesth 105:172-8, doi:10.1093/bja/aeq155, read in full)
+// infused propofol in 17 patients to burst suppression and back, twice,
+// recording PSI and BIS simultaneously, then fitted each index to one
+// estimated effect-site concentration by NONMEM. Because both sigmoids share
+// that concentration axis, eliminating the concentration maps one index onto
+// the other. Those typical values are the only numbers here tagged measured.
+//
+// The paper's own equation, which is the one implemented below:
+//   E = E0 + (Emax - E0) * Ce^gamma / (Ce50^gamma + Ce^gamma)
+// with Ce from dCe/dt = (Cpl - Ce) * ke0 and plasma concentrations from the
+// Schnider model.
+//
+// Three limits of that study, all from its methods, that this map inherits:
+//   - the PSI came from a Hospira PSA 4000 running release 3.00.09, not a
+//     Masimo SedLine. It is the predecessor algorithm on a predecessor device;
+//   - every patient had oral midazolam 7.5 mg 45 min before induction, so it
+//     is propofol on a benzodiazepine premed, not propofol alone;
+//   - age was restricted to 18-65 and the mean was 36 (SD 12), so nothing here
+//     is anchored above 65. This simulator's elderly cases are extrapolation.
 //
 // Cross-check, not used to drive anything: Shiraishi 2025 (BMC Anesthesiol
 // 25:566, doi:10.1186/s12871-025-03464-6) recorded 994 simultaneous pairs in 60

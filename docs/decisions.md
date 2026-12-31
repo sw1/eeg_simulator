@@ -1075,12 +1075,22 @@ so nothing here can compute BIS. What should the second number be derived from?
 
 **Evidence.** Three studies recorded both indices on the same patients.
 
-- [published, abstract read] Soehle 2010 (*Br J Anaesth* 105:172-8), propofol in
-  17 patients driven to burst suppression and back, twice, with both indices
-  fitted to one estimated effect-site concentration by NONMEM. Typical values:
-  PSI E0 89.3, Emax 1.9, Ce50 1.38 µg/ml, gamma 1.6, ke0 0.103/min; BIS 92.3,
-  8.6, 1.92, 1.48, 0.131/min. Pk 0.87 and 0.86, so neither predicted depth
-  better. PSI was 10 to 15 points below BIS at high concentrations.
+- [published, **full text read**] Soehle 2010 (*Br J Anaesth* 105:172-8),
+  propofol in 17 patients driven to burst suppression and back, twice, with both
+  indices fitted to one estimated effect-site concentration by NONMEM. Typical
+  values: PSI E0 89.3, Emax 1.9, Ce50 1.38 µg/ml, gamma 1.6, ke0 0.103/min; BIS
+  92.3, 8.6, 1.92, 1.48, 0.131/min. Pk 0.87 and 0.86, so neither predicted depth
+  better. PSI was 10 to 15 points below BIS at high concentrations. Its own
+  equation is `E = E0 + (Emax - E0) * Ce^g / (Ce50^g + Ce^g)`, with
+  `dCe/dt = (Cpl - Ce) * ke0` and plasma from the Schnider model; that is the
+  equation implemented, not a reconstruction.
+- [published, full text read] Three limits in the same paper's methods, found
+  only on reading it in full, each of which this map inherits: the PSI came from
+  a **Hospira PSA 4000 running release 3.00.09**, the predecessor device to the
+  SedLine, and the BIS from an A-2000 XP; every patient received **oral
+  midazolam 7.5 mg** 45 min before induction, so the exposure is propofol on a
+  benzodiazepine premed rather than propofol alone; and **age was restricted to
+  18-65, mean 36 (SD 12)**.
 - [published, full text read] Shiraishi 2025 (*BMC Anesthesiol* 25:566),
   remimazolam, 60 adults, 994 simultaneous pairs: r 0.89,
   PSI = 0.936 x BIS − 7.26, R² 0.79, mean BIS − PSI +10.9, limits of agreement
@@ -1131,16 +1141,18 @@ by nothing, with the measurements beside it, and the Teaching guide states the
 omission rather than the behaviour.
 
 **What would change it.** A study that fits both indices to a volatile or to
-propofol with an opioid, which is what the simulator mostly runs. For the lead,
-slower state transitions and a steadier index: both faults are the model's, not
-the patients'. A published
-map for BIS against PSI in the elderly would matter more still: both source
-studies were adults with a mean age near 49, and our index already carries a
-separate age term.
+propofol with an opioid, which is what the simulator mostly runs, or one that
+uses a SedLine rather than the PSA 4000. For the lead, slower state transitions
+and a steadier index: both faults are the model's, not the patients'. A
+published map in the elderly would matter more still: Soehle excluded anyone
+over 65 and averaged 36, Shiraishi averaged 48.9, so nobody in either study was
+the age of the cases this simulator is most used for, and our index already
+carries a separate age term.
 
 **Residual risk.** A resident could read the second panel as a real BIS and
 conclude that this simulator predicts what their BIS monitor will show. It will
-not: the map inherits every error in the simulated index, adds a propofol-only
-calibration, and the measured spread between real monitors was 38 points wide.
+not: the map inherits every error in the simulated index, adds a calibration
+from 17 premedicated patients aged 18 to 65 on a device the SedLine has since
+replaced, and the measured spread between real monitors was 38 points wide.
 The panel says so, and the Teaching guide says it again, but the number is large
 and the caveat is small print.
