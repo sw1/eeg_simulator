@@ -1290,6 +1290,13 @@ an awake paralysed volunteer and 14.2–15.7 dB under ketamine, so no rule built
 on this one ratio can separate them. Real devices separate them with
 subparameters that are not published.
 
+**Cross-reference to D-24.** The gap is wider than this entry alone says. Nobody
+has run the awake-paralysis experiment on a SedLine, and the BIS panel's map
+between the two indices is anchored on Soehle 2010, whose PSI came from a
+Hospira PSA 4000, the device the SedLine replaced. So neither the failure
+modelled here nor the translation of it to a second panel has ever been
+measured on the monitor this simulator imitates.
+
 **What would change it.** A study of SedLine or PSi under awake paralysis, which
 would replace the extrapolation with evidence and might well put the floor
 somewhere else. A measured relationship between frontalis EMG and any index
