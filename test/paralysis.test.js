@@ -114,7 +114,12 @@ test('an anaesthetised patient reads the same paralysed or not', () => {
     patient: { ageYears: 50 },
   });
   // the muscle term must not bite at depth: a volatile has already taken the
-  // muscle away, so adding a blocking drug can only remove the blinks
+  // muscle away, so adding a blocking drug can only remove the blinks.
+  // Measured in patients by Dahaba 2004 (full text): 30 patients held at a BIS
+  // near 40 and given mivacurium read 44-45 on BIS 3.4 and 40-41 on BIS-XP
+  // from a train-of-four of zero through full recovery, with no significant
+  // change. Vereecke 2006 agrees for the A-Line and both entropies. The
+  // 5-point tolerance is still our number, not theirs.
   assert.ok(
     Math.abs(plain.avg('index') - blocked.avg('index')) < 5,
     `${plain.avg('index')} vs ${blocked.avg('index')}`,
@@ -137,9 +142,10 @@ test('ketamine keeps its muscle, so the index still reads high', () => {
   assert.ok(ketamine.avg('emg') > 8, `ketamine EMG ${ketamine.avg('emg')}`);
 
   // KNOWN FAILURE, asserted so that a change to it is deliberate. Paralyse the
-  // same patient and the number falls like anyone else's, where Vereecke 2006
-  // found ketamine's effect on BIS survives rocuronium. Separating the two
-  // needs a feature this index does not have; see docs/decisions.md D-25.
+  // same patient and the number falls like anyone else's. Vereecke 2006 (full
+  // text) shows ketamine's effect on the entropy monitor survives rocuronium,
+  // and cannot separate the mechanisms on BIS. Separating the two here needs a
+  // feature this index does not have; see docs/decisions.md D-25.
   const blocked = run({
     doses: [
       { kind: 'bolus', drug: 'ketamine', dose: 1.5, t: 60 },
