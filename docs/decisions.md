@@ -1263,25 +1263,94 @@ paralysed volunteer; at 35, sevoflurane 1.4% falls from 59 to 49 and
 dexmedetomidine from 41 to 35. Put to Steve with those numbers.
 
 **A third finding, from looking for better evidence for the floor at Steve's
-ask (2026-12-31).** [published] Vereecke HEM et al, *Anesthesiology*
-2006;105:1122-34 (n = 42, randomised to control, ketamine, rocuronium, or both,
-during steady-state propofol and remifentanil; abstract read, full text
-paywalled) is the one study found that separates a muscle effect from a cortical
-one. Rocuronium alone lowered BIS, the A-Line AEP index and response entropy,
-but not state entropy. Ketamine alone did not change BIS or AAI and raised both
-entropies. Given together, BIS did not fall as it had with rocuronium alone.
-Their conclusion is that the monitors' response to ketamine is not affected by
-simultaneous rocuronium.
+ask (2026-12-31), revised 2027-01-01 when Steve supplied the full text.**
+[published] Vereecke HEM et al, *Anesthesiology* 2006;105:1122-34, **full text
+read**. Forty-two ASA I-II patients aged 18-65, no premedication, 41 analysed,
+randomised to control, ketamine 0.4 mg/kg then 1 mg/kg/h, rocuronium 0.9 mg/kg,
+or both, at a propofol and remifentanil pseudo-steady state with a laryngeal
+mask, a silent theatre and no surgery, watched for 15 min. It is the one study
+found that separates a muscle effect from a cortical one.
 
-Two things follow, both against us. Ketamine's effect on a monitor is cortical,
-not muscular, so `emgFloor` reaches the right reading for an unparalysed
-ketamine patient by the wrong route, and reaches the wrong reading for a
-paralysed one: here the ceiling takes them to 47, where Vereecke implies the
-number holds up. And their rocuronium arm lowered BIS in patients already
-anaesthetised, where `test/paralysis.test.js` asserts that a sevoflurane case
-reads within 5 points paralysed or not; the direction disagrees, and the
-abstract does not give the size, so the test was left as a record of what this
-model does rather than rewritten to a number nobody has.
+Read from the abstract alone it looked worse for this model than it is. Two
+analyses were run. Within groups, against each patient's own baseline,
+rocuronium lowered BIS, the A-Line index and response entropy but not state
+entropy, and ketamine alone changed neither BIS nor the A-Line while raising
+both entropies. Between groups, after subtracting each patient's baseline and
+comparing with the control arm, which is the analysis with the baseline
+variability taken out, rocuronium moved nothing for the A-Line or either
+entropy, and moved BIS on exactly one of the fifteen minutes. The authors read
+the within-group fall as mostly a collapse of between-patient spread: muscle is
+a large part of the baseline variability of these indices, so removing it pulls
+the mean down without the recording having changed in the way a lighter patient
+would change it. Their BIS monitor flagged no muscle in any patient in the
+study, at a plane deep enough that three or four patients in each group were
+burst suppressing.
+
+What follows for us is narrower than the abstract suggested, and partly in our
+favour. [1] The entropy result is decisive and is the real finding: rocuronium
+could not dampen the rise in response and state entropy that ketamine produced,
+so that effect is cortical and survives paralysis. [2] On BIS the study cannot
+separate the mechanisms. The only BIS comparison that bears on the floor runs
+the other way: ketamine raised BIS less when rocuronium was given with it, over
+minutes 3 to 8 but not 9 to 15, which is weak evidence that part of ketamine's
+BIS effect *is* muscular. So `emgFloor` is undefended rather than refuted.
+[3] The direction conflict previously recorded here against
+`test/paralysis.test.js`, which asserts a sevoflurane case reads within 5 points
+paralysed or not, does not survive the full text. One significant minute in
+fifteen in the between-group analysis is not a rocuronium effect on an
+anaesthetised patient, and the authors say as much for the other three indices.
+The assertion stands; its 5-point tolerance is still this model's own number and
+not theirs. [4] A limit to carry forward: at this depth there was almost no
+muscle left to remove, so the paper says nothing about a light or awake
+paralysed patient, which is the case this simulator teaches. Schuller's awake
+volunteers remain the only evidence for that.
+
+**A fourth finding, 2027-01-01, from the paper Vereecke cites and Steve then
+supplied.** [published] Dahaba AA et al, *Anesth Analg* 2004;99:781-7, **full
+text read**. Thirty ASA I-II patients aged 18-59, held at a stable BIS near 40
+on a propofol target-controlled infusion at 3.6 µg/ml with remifentanil, given
+mivacurium 0.15 mg/kg, with both a BIS 3.4 and a BIS-XP sensor on the same
+forehead and mechanomyography at the adductor pollicis. This is the direct
+measurement that was missing.
+
+It settles two things in this model's favour and opens one failure. [1] Through
+complete block and every stage of recovery, neither index moved: BIS 3.4 sat at
+44-45 and BIS-XP at 40-41 from a train-of-four of zero back up to 100% T1
+recovery. That is the assertion in `test/paralysis.test.js` that an anaesthetised
+patient reads the same paralysed or not, measured in patients rather than
+assumed, so the test now has a source. [2] It also supports the ceiling *level*
+against the lower alternatives considered on the card. Those patients were fully
+paralysed, at a plane where the BIS monitor registered no muscle at all, and
+still read 40 to 45. A ceiling at 35 would have contradicted them directly; 47
+sits just clear of the range they occupied. That argument was previously only
+internal to the model.
+
+[3] The failure it opens is a transient this model cannot produce. One minute
+after the relaxant, BIS 3.4 rose from 43 ± 4 to 49 ± 7 and BIS-XP fell from
+41 ± 3 to 35 ± 3, both significant, and both were back to baseline by 2.5 ± 1
+min. Two monitors reporting the same event in opposite directions is an artifact
+of their artifact-recognition, not a change in the brain; the authors offer the
+afferentation theory, that the muscle stretch receptors near the electrodes
+change state, and call it speculation. Nothing here moves the index except
+muscle power, so the simulator shows no transient at all. It is now a known
+failure in the guide, and it was not invented, because two devices disagreed
+about its sign.
+
+Dahaba also reconciles the literature in a way worth teaching: whether a blocking
+drug moves a depth index depends on how much muscle the recording carried before
+it was given. Awake volunteers have a lot and fall furthest; a lightly sedated
+patient with measurable muscle falls; a patient deep enough to have none does
+not move. The two studies it draws that from, Greif 2002 in volunteers and
+Vivien 2003 in intensive care, were not read here and are reported at second
+hand.
+
+One detail from the Vereecke discussion supports the shape of the term rather
+than its size. Each device defines muscle in a different band: 70-110 Hz for BIS, 65-85
+for the A-Line, 32-47 for the entropy monitor. The entropy band sits inside the
+frequency range that monitor's own fast-activity calculation rewards, which is
+why response entropy falls with paralysis by construction. The index here takes
+20-45 Hz as its fast band and measures muscle at 50-110 Hz, so it has the same
+structural dependence, which is the mechanism worth teaching.
 
 The floor stays, because the alternative is a paralysed ketamine patient reading
 47 *and* an unparalysed one reading 47, which is wrong twice. Fixing it properly

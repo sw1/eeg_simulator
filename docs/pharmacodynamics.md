@@ -353,12 +353,18 @@ only because of this term. Ketamine preserves muscle tone, and without the floor
 the ceiling would have read an unparalysed ketamine patient the way it reads a
 paralysed awake one. It is the least defensible number added here. Vereecke 2006 (n = 42,
 randomised to ketamine, rocuronium, both or neither under steady-state propofol
-and remifentanil; abstract read, full text paywalled) says the mechanism is
-wrong: rocuronium alone lowered BIS, ketamine alone did not change it, and the
-two together stopped the rocuronium fall, so ketamine's effect on a monitor is
-cortical and survives paralysis. The floor therefore gets an unparalysed
-ketamine patient right by the wrong route and a paralysed one wrong, which is a
-known failure in the guide. It is also
+and remifentanil; full text read 2027-01-01) leaves the mechanism undecided
+rather than refuting it. Rocuronium could not dampen the rise in response and
+state entropy that ketamine produced, so ketamine's entropy effect is cortical
+and survives paralysis. On BIS the study separates nothing: the one relevant
+comparison found ketamine raising BIS less when rocuronium went with it, over
+minutes 3 to 8 only. The floor is therefore unmeasured rather than contradicted,
+and a paralysed ketamine patient still falls to 47 here, which stays a known
+failure in the guide. See docs/decisions.md D-25 for the full reading. Dahaba 2004 (n = 30,
+mivacurium at a stable BIS near 40, full text read 2027-01-01) is the direct
+measurement behind the ceiling's level: fully paralysed patients at a plane
+where the monitor registered no muscle still read 40 to 45, so a ceiling much
+below that would contradict them. It is also
 squeezed from both sides: too low and the ceiling drags the ketamine cases down,
 too high and the muscle veto in the fast-activity detector
 (`src/features.js`, `muscleRatio`) stops marking ketamine's fast activity,
