@@ -1066,7 +1066,7 @@ beside the buttons say so, but a resident could miss it.
 ## D-24 The BIS panel maps our index through two published curves, not a new algorithm
 
 **Status** settled · **Decided** Steve, 2026-12-31, on a card offering three
-mappings; the clamps, the lead cap and the EMG size are ours · **Lives in**
+mappings; the clamps and the EMG size are ours · **Lives in**
 `src/bis.js`, `src/ui/bis-panel.js`, `src/simulation.js`
 
 **Question.** Steve asked for a BIS trend as a separate monitor, based on
